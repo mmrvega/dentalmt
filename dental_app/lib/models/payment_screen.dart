@@ -1,0 +1,451 @@
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
+import 'package:intl/intl.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:geolocator/geolocator.dart';
+import 'api_service.dart';
+import 'cart_screen.dart';
+import 'map_screen.dart';
+
+class PaymentScreen extends StatefulWidget {
+  final double totalPrice;
+  final DateTime deliveryTime;
+
+  const PaymentScreen({
+    super.key,
+    required this.totalPrice,
+    required this.deliveryTime,
+  });
+
+  @override
+  State<PaymentScreen> createState() => _PaymentScreenState();
+}
+
+class _PaymentScreenState extends State<PaymentScreen> {
+  DateTime _deliveryTime = DateTime.now().add(Duration(hours: 2));
+  LatLng _location = LatLng(
+    0.0,
+    0.0,
+  ); // Default to Baghda, 44.3661); // Default to Baghdad
+  String _paymentMethod = "cod"; // 'cod', 'card', 'mobile'
+  String? _promoCode;
+  double _deliveryAmount = 3000; // Example
+  bool _isSubmitting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _deliveryTime = DateTime.now(); // Set to current time on load
+    _getCurrentLocation();
+  }
+
+  Future<void> _getCurrentLocation() async {
+    try {
+      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) return;
+      LocationPermission permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+        if (permission == LocationPermission.denied) return;
+      }
+      if (permission == LocationPermission.deniedForever) return;
+      final position = await Geolocator.getCurrentPosition();
+      setState(() {
+        _location = LatLng(position.latitude, position.longitude);
+      });
+    } catch (e) {
+      // Ignore errors, keep default location
+    }
+  }
+
+  void _changeDeliveryTime() async {
+    final pickedDate = await showDatePicker(
+      context: context,
+      initialDate: _deliveryTime,
+      firstDate: DateTime.now(),
+      lastDate: DateTime.now().add(Duration(days: 365)),
+    );
+    if (pickedDate != null) {
+      final pickedTime = await showTimePicker(
+        context: context,
+        initialTime: TimeOfDay.fromDateTime(_deliveryTime),
+      );
+      if (pickedTime != null) {
+        setState(() {
+          _deliveryTime = DateTime(
+            pickedDate.year,
+            pickedDate.month,
+            pickedDate.day,
+            pickedTime.hour,
+            pickedTime.minute,
+          );
+        });
+      }
+    }
+  }
+
+  void _openMapScreen() async {
+    final selectedLocation = await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => MapScreen(initialLocation: _location),
+      ),
+    );
+    if (selectedLocation != null) {
+      setState(() {
+        _location = selectedLocation;
+      });
+    }
+  }
+
+  void _showPaymentMethodDialog() {
+    showDialog(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text('Select Payment Method'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              RadioListTile<String>(
+                title: const Text('Cash on Delivery'),
+                value: 'cod',
+                groupValue: _paymentMethod,
+                onChanged: (v) {
+                  setState(() => _paymentMethod = v!);
+                  Navigator.pop(context);
+                },
+              ),
+              RadioListTile<String>(
+                title: const Text('Card'),
+                value: 'card',
+                groupValue: _paymentMethod,
+                onChanged: (v) {
+                  setState(() => _paymentMethod = v!);
+                  Navigator.pop(context);
+                  _addCreditCard();
+                },
+              ),
+              RadioListTile<String>(
+                title: const Text('Mobile Payment'),
+                value: 'mobile',
+                groupValue: _paymentMethod,
+                onChanged: (v) {
+                  setState(() => _paymentMethod = v!);
+                  Navigator.pop(context);
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  void _addCreditCard() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => AddCreditCardScreen()),
+    );
+  }
+
+  double get totalWithDelivery => widget.totalPrice + _deliveryAmount;
+
+  Future<void> _submitOrder() async {
+    setState(() => _isSubmitting = true);
+    try {
+      final apiService = ApiService();
+      final token = await apiService.getToken();
+      final baseUrl = apiService.baseUrl;
+      final profile = await apiService.getCurrentUser();
+      final buyerId = profile?['user'];
+
+      // Fetch cart items for buyer
+      final cartResp = await http.get(
+        Uri.parse('${baseUrl}cart/?buyer=$buyerId'),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+      if (cartResp.statusCode != 200) throw Exception('Failed to fetch cart');
+      final cartList = json.decode(cartResp.body) as List;
+      // Just add what you find inside the cart (product ids, including duplicates)
+      final cartProductIds = cartList.map((e) => e['product']).toList();
+
+      // Generate invoice number (simple random for demo)
+      final invoiceNumber = 'INV${DateTime.now().millisecondsSinceEpoch}';
+
+      final orderBody = {
+        'buyer': buyerId,
+        'items': cartProductIds, // direct list from cart, including duplicates
+        'total_price': totalWithDelivery.toStringAsFixed(2),
+        'subtotal': widget.totalPrice.toStringAsFixed(2),
+        'delivery_fee': _deliveryAmount.toStringAsFixed(2),
+        'payment_method': _paymentMethod,
+        'status': 'preparing',
+        'invoice_number': invoiceNumber,
+        'delivery_time': _deliveryTime.toIso8601String(),
+        'geolocation': '${_location.latitude},${_location.longitude}',
+      };
+
+      final response = await http.post(
+        Uri.parse('${baseUrl}orders/'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+        body: json.encode(orderBody),
+      );
+      if (response.statusCode == 201 || response.statusCode == 200) {
+        // Remove cart content after order is completed
+        for (var cart in cartList) {
+          final cartId = cart['id'];
+          await http.delete(
+            Uri.parse('${baseUrl}cart/$cartId/'),
+            headers: {'Authorization': 'Bearer $token'},
+          );
+        }
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Order completed!')));
+        // Refresh page by navigating to CartScreen
+        Navigator.pop(context);
+        Navigator.pop(context);
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (context) => CartScreen()),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Order failed: ${response.body}')),
+        );
+      }
+    } catch (e) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Order error: $e')));
+    } finally {
+      setState(() => _isSubmitting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Complete Payment'),
+        elevation: 0,
+        backgroundColor: Colors.transparent,
+        foregroundColor: Colors.black,
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Card(
+            elevation: 4,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(16.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Delivery Details',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 16),
+                  ListTile(
+                    leading: Icon(
+                      Icons.calendar_today,
+                      color: Theme.of(context).primaryColor,
+                    ),
+                    title: Text('Delivery Time'),
+                    subtitle: Text(
+                      DateFormat('yyyy-MM-dd hh:mm a').format(_deliveryTime),
+                    ),
+                    trailing: TextButton(
+                      onPressed: _changeDeliveryTime,
+                      child: const Text('Change'),
+                    ),
+                  ),
+                  const Divider(),
+                  ListTile(
+                    leading: Icon(
+                      Icons.location_on,
+                      color: Theme.of(context).primaryColor,
+                    ),
+                    title: Text('Deliver to'),
+                    subtitle: Text(
+                      'Lat: ${_location.latitude.toStringAsFixed(4)}, Lng: ${_location.longitude.toStringAsFixed(4)}',
+                    ),
+                    trailing: TextButton(
+                      onPressed: _openMapScreen,
+                      child: const Text('Set'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Card(
+            elevation: 4,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(16.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Payment Method',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 16),
+                  ListTile(
+                    leading: Icon(
+                      Icons.payment,
+                      color: Theme.of(context).primaryColor,
+                    ),
+                    title: Text(
+                      _paymentMethod == "cod"
+                          ? "Cash on Delivery"
+                          : _paymentMethod == "card"
+                          ? "Card"
+                          : "Mobile Payment",
+                    ),
+                    trailing: TextButton(
+                      onPressed: _showPaymentMethodDialog,
+                      child: const Text('Change'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Card(
+            elevation: 4,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(16.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Promo Code',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    decoration: const InputDecoration(
+                      hintText: 'Enter promo code',
+                      border: OutlineInputBorder(),
+                    ),
+                    onChanged: (v) => setState(() => _promoCode = v),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 24),
+          Card(
+            elevation: 4,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(16.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Order Summary',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('Subtotal'),
+                      Text('IQD ${widget.totalPrice.toStringAsFixed(2)}'),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('Delivery Fee'),
+                      Text('IQD ${_deliveryAmount.toStringAsFixed(2)}'),
+                    ],
+                  ),
+                  const Divider(),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Total',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      Text(
+                        'IQD ${totalWithDelivery.toStringAsFixed(2)}',
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          color: Theme.of(context).primaryColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 80),
+        ],
+      ),
+      bottomNavigationBar: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: ElevatedButton(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: Colors.green,
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+          onPressed:
+              (_isSubmitting ||
+                      _location.latitude == 0.0 ||
+                      _location.longitude == 0.0)
+                  ? null
+                  : _submitOrder,
+          child:
+              _isSubmitting
+                  ? const CircularProgressIndicator(color: Colors.white)
+                  : const Text(
+                    'Complete Order',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                      color: Colors.white,
+                    ),
+                  ),
+        ),
+      ),
+    );
+  }
+}
+
+// Dummy credit card screen
+class AddCreditCardScreen extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Add Credit Card')),
+      body: Center(child: Text('Credit card info form goes here.')),
+    );
+  }
+}

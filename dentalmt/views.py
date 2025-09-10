@@ -1,0 +1,215 @@
+from rest_framework import generics
+from rest_framework.decorators import action
+from rest_framework.response import Response
+from rest_framework.permissions import IsAdminUser, DjangoModelPermissions, IsAuthenticated, BasePermission
+from .models import *
+from .serializers import *
+from django.contrib.auth.models import User
+from rest_framework import serializers
+from django_filters.rest_framework import DjangoFilterBackend
+
+class IsAdmin(BasePermission):
+    def has_permission(self, request, view):
+        return hasattr(request.user, 'profile') and request.user.profile.user_type == 'admin'
+
+class IsSupplier(BasePermission):
+    def has_permission(self, request, view):
+        return hasattr(request.user, 'profile') and request.user.profile.user_type == 'supplier' or IsAdmin().has_permission(request, view)
+
+class IsBuyer(BasePermission):
+    def has_permission(self, request, view):
+        return hasattr(request.user, 'profile') and request.user.profile.user_type == 'buyer' or IsAdmin().has_permission(request, view)
+
+class IsCourier(BasePermission):
+    def has_permission(self, request, view):
+        return hasattr(request.user, 'profile') and request.user.profile.user_type == 'courier' or IsAdmin().has_permission(request, view)
+
+class ProductListCreateView(generics.ListCreateAPIView):
+    queryset = Product.objects.all()
+    serializer_class = ProductSerializer
+    filter_backends = [DjangoFilterBackend]
+    filterset_fields = ['id'] 
+
+    def get_permissions(self):
+        if self.request.method == 'GET':
+            return [IsAuthenticated()]
+        # Only supplier and admin can POST (create)
+        return [IsSupplier()]
+        return [IsAdmin()]
+
+class ProductDetailView(generics.RetrieveUpdateDestroyAPIView):
+    queryset = Product.objects.all()
+    serializer_class = ProductSerializer
+
+    def get_permissions(self):
+        if self.request.method == 'GET':
+            return [IsAuthenticated()]
+        # Only supplier and admin can update/delete
+        return [IsSupplier()]
+        return [IsAdmin()]
+
+class CartItemListCreateView(generics.ListCreateAPIView):
+    serializer_class = CartItemSerializer
+    permission_classes = [IsBuyer]
+    filter_backends = [DjangoFilterBackend]
+    filterset_fields = ['buyer']
+
+    def get_queryset(self):
+        # Only show items for the logged-in user
+        return CartItem.objects.filter(buyer=self.request.user)
+
+    def perform_create(self, serializer):
+        buyer = self.request.user
+        product = serializer.validated_data['product']
+        quantity = serializer.validated_data.get('quantity', 1)
+
+        # Always use the current product price
+        product_price = product.price
+
+        # Check if cart item exists
+        cart_item, created = CartItem.objects.get_or_create(
+            buyer=buyer,
+            product=product,
+            defaults={'quantity': quantity, 'price': product_price}
+        )
+
+        if not created:
+            # If it exists, just update the quantity and price
+            cart_item.quantity += quantity
+            cart_item.price = product_price
+            cart_item.save()
+
+
+class CartItemDetailView(generics.RetrieveUpdateDestroyAPIView):
+    queryset = CartItem.objects.all()
+    serializer_class = CartItemSerializer
+    permission_classes = [IsBuyer]
+
+class OrderListCreateView(generics.ListCreateAPIView):
+    queryset = Order.objects.all()
+    serializer_class = OrderSerializer
+    def get_permissions(self):
+        if self.request.method == 'GET':
+            return [IsAuthenticated()]
+        # Only supplier and admin can update/delete
+        return [IsBuyer()]
+        return [IsCourier()]
+
+    def perform_create(self, serializer):
+        # Check for reorder: if an order with same buyer and items exists, set is_reordered=True
+        buyer = self.request.data.get('buyer')
+        items = self.request.data.get('items', [])
+        # Find any previous order with same buyer and items
+        previous_orders = Order.objects.filter(buyer_id=buyer)
+        is_reordered = False
+        for order in previous_orders:
+            order_item_ids = set(order.items.values_list('id', flat=True))
+            if set(items) == order_item_ids:
+                is_reordered = True
+                break
+        serializer.save(is_reordered=is_reordered)
+
+class OrderDetailView(generics.RetrieveUpdateDestroyAPIView):
+    queryset = Order.objects.all()
+    serializer_class = OrderSerializer
+    def get_permissions(self):
+        if self.request.method == 'GET':
+            return [IsAuthenticated()]
+        # Only supplier and admin can update/delete
+        return [IsBuyer()]
+        return [IsCourier()]
+
+    @action(detail=False, methods=['get'])
+    def history(self, request):
+        user_orders = Order.objects.filter(buyer=request.user)
+        serializer = OrderHistorySerializer(user_orders, many=True)
+        return Response(serializer.data)
+
+    @action(detail=True, methods=['post'])
+    def reorder(self, request, pk=None):
+        original_order = self.get_object()
+        original_order.pk = None  # Duplicate the order (without a primary key)
+        original_order.is_reordered = True  # Mark as a reordered item
+        original_order.save()
+        return Response({'status': 'Order placed again', 'order_id': original_order.id})
+
+class UserProfileListCreateView(generics.ListCreateAPIView):
+    serializer_class = UserProfileSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        # Only return the profile for the current user
+        return UserProfile.objects.filter(user=self.request.user)
+
+class UserProfileDetailView(generics.RetrieveUpdateDestroyAPIView):
+    queryset = UserProfile.objects.all()
+    serializer_class = UserProfileSerializer
+    permission_classes = [IsAuthenticated]
+
+class SupplierListCreateView(generics.ListCreateAPIView):
+    queryset = SupplierProfile.objects.all()
+    serializer_class = SupplierSerializer
+    permission_classes = [IsAuthenticated]
+
+class SupplierDetailView(generics.RetrieveUpdateDestroyAPIView):
+    queryset = SupplierProfile.objects.all()
+    serializer_class = SupplierSerializer
+    permission_classes = [IsAuthenticated]
+
+class DeliveryRequestListCreateView(generics.ListCreateAPIView):
+    queryset = DeliveryRequest.objects.all()
+    serializer_class = DeliveryRequestSerializer
+    permission_classes = [IsAuthenticated]
+
+class DeliveryRequestDetailView(generics.RetrieveUpdateDestroyAPIView):
+    queryset = DeliveryRequest.objects.all()
+    serializer_class = DeliveryRequestSerializer
+    permission_classes = [IsAuthenticated]
+
+class NotificationListCreateView(generics.ListCreateAPIView):
+    queryset = Notification.objects.all()
+    serializer_class = NotificationSerializer
+    permission_classes = [IsAuthenticated]
+
+class NotificationDetailView(generics.RetrieveUpdateDestroyAPIView):
+    queryset = Notification.objects.all()
+    serializer_class = NotificationSerializer
+    permission_classes = [IsAuthenticated]
+
+class FAQListCreateView(generics.ListCreateAPIView):
+    queryset = FAQ.objects.all()
+    serializer_class = FAQSerializer
+    permission_classes = [IsAuthenticated]
+
+class FAQDetailView(generics.RetrieveUpdateDestroyAPIView):
+    queryset = FAQ.objects.all()
+    serializer_class = FAQSerializer
+    permission_classes = [IsAuthenticated]
+
+class SupportTicketListCreateView(generics.ListCreateAPIView):
+    queryset = SupportTicket.objects.all()
+    serializer_class = SupportTicketSerializer
+    permission_classes = [IsAuthenticated]
+
+class SupportTicketDetailView(generics.RetrieveUpdateDestroyAPIView):
+    queryset = SupportTicket.objects.all()
+    serializer_class = SupportTicketSerializer
+    permission_classes = [IsAuthenticated]
+
+class AppSettingListCreateView(generics.ListCreateAPIView):
+    queryset = AppSetting.objects.all()
+    serializer_class = AppSettingSerializer
+    permission_classes = [IsAuthenticated]
+
+class AppSettingDetailView(generics.RetrieveUpdateDestroyAPIView):
+    queryset = AppSetting.objects.all()
+    serializer_class = AppSettingSerializer
+    permission_classes = [IsAuthenticated]
+
+
+class UserListView(generics.RetrieveAPIView):
+    serializer_class = UserSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_object(self):
+        return self.request.user

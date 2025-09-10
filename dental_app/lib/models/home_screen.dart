@@ -1,0 +1,260 @@
+import 'package:flutter/material.dart';
+import 'product_screen.dart';
+import 'order.dart';
+import 'cart_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'login_screen.dart';
+import 'package:flutter/services.dart';
+import 'api_service.dart';
+import 'users.dart';
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+
+class HomeScreen extends StatefulWidget {
+  @override
+  _HomeScreenState createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  UserModel? user;
+  ProfileModel? profile;
+  String? errorMsg;
+  bool isCartEmpty = true;
+  int _cartItemCount = 0;
+  final ApiService apiService = ApiService();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCurrentUser();
+    _checkCartStatus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      SystemChrome.setPreferredOrientations([
+        DeviceOrientation.portraitUp,
+        DeviceOrientation.portraitDown,
+      ]);
+    });
+  }
+
+  Future<String> _getToken() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString('token') ?? '';
+  }
+
+  Future<void> _checkCartStatus() async {
+    try {
+      final token = await _getToken();
+      final baseUrl = apiService.baseUrl;
+      final response = await http.get(
+        Uri.parse('${baseUrl}cart/'),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+      if (response.statusCode == 200) {
+        final List<dynamic> data = json.decode(response.body);
+        int count = 0;
+        for (var item in data) {
+          count += (item['quantity'] ?? 0) as int;
+        }
+        if (mounted) {
+          setState(() {
+            isCartEmpty = data.isEmpty;
+            _cartItemCount = count;
+          });
+        }
+      } else {
+        // Handle error if needed, maybe show a snackbar
+      }
+    } catch (e) {
+      // Handle error if needed
+    }
+  }
+
+  Future<void> _loadCurrentUser() async {
+    try {
+      final token = await _getToken();
+      // Use baseUrl from ApiService
+      final baseUrl = apiService.baseUrl;
+      final userResponse = await http.get(
+        Uri.parse('${baseUrl}users/'),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+      UserModel? loadedUser;
+      if (userResponse.statusCode == 200) {
+        final userMap = json.decode(userResponse.body);
+        loadedUser = UserModel.fromJson(userMap);
+      }
+
+      final profileResponse = await http.get(
+        Uri.parse('${baseUrl}profiles/'),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+      ProfileModel? loadedProfile;
+      if (profileResponse.statusCode == 200) {
+        final profileMap = json.decode(profileResponse.body);
+        if (profileMap is List && profileMap.isNotEmpty) {
+          loadedProfile = ProfileModel.fromJson(profileMap[0]);
+        } else if (profileMap is Map<String, dynamic>) {
+          loadedProfile = ProfileModel.fromJson(profileMap);
+        }
+      }
+
+      if (mounted) {
+        setState(() {
+          user = loadedUser;
+          profile = loadedProfile;
+          errorMsg = user == null ? 'User not found or token invalid.' : null;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          errorMsg = 'Error: $e';
+        });
+      }
+    }
+  }
+
+  Future<void> _logout(BuildContext context) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('token');
+    await prefs.remove('username');
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(builder: (context) => LoginScreen()),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    String usernameText;
+    if (errorMsg != null) {
+      usernameText = errorMsg!;
+    } else if (user != null &&
+        user!.username != null &&
+        user!.username!.isNotEmpty) {
+      usernameText = user!.username!;
+    } else {
+      usernameText = 'User';
+    }
+
+    String? profilePicUrl = profile?.profilePicture;
+
+    return Scaffold(
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        title: Row(
+          children: [
+            CircleAvatar(
+              radius: 20,
+              backgroundImage:
+                  profilePicUrl != null && profilePicUrl.isNotEmpty
+                      ? NetworkImage(profilePicUrl)
+                      : null,
+              backgroundColor: Colors.grey[300],
+              child:
+                  (profilePicUrl == null || profilePicUrl.isEmpty)
+                      ? const Icon(
+                        Icons.account_circle,
+                        size: 30,
+                        color: Colors.grey,
+                      )
+                      : null,
+            ),
+            SizedBox(width: 10),
+            Text(
+              usernameText,
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+                color: errorMsg != null ? Colors.red : null,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          if (!isCartEmpty)
+            Stack(
+              children: [
+                IconButton(
+                  icon: Icon(Icons.shopping_cart),
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (context) => CartScreen()),
+                    );
+                  },
+                ),
+                Positioned(
+                  right: 5,
+                  top: 5,
+                  child: Container(
+                    padding: EdgeInsets.all(2),
+                    decoration: BoxDecoration(
+                      color: Colors.red,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    constraints: BoxConstraints(minWidth: 16, minHeight: 16),
+                    child: Text(
+                      '$_cartItemCount',
+                      style: TextStyle(color: Colors.white, fontSize: 10),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          IconButton(
+            icon: const Icon(Icons.logout),
+            onPressed: () => _logout(context),
+            tooltip: 'Logout',
+          ),
+        ],
+      ),
+      body: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: GridView.count(
+          crossAxisCount: 2,
+          crossAxisSpacing: 16,
+          mainAxisSpacing: 16,
+          children: [
+            _buildMenuButton(context, 'View Products', Icons.shopping_bag, () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => ProductScreen()),
+              );
+            }),
+            _buildMenuButton(context, 'View Orders', Icons.receipt, () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => OrderScreen()),
+              );
+            }),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMenuButton(
+    BuildContext context,
+    String title,
+    IconData icon,
+    VoidCallback onPressed,
+  ) {
+    return ElevatedButton(
+      onPressed: onPressed,
+      style: ElevatedButton.styleFrom(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        padding: EdgeInsets.all(16),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, size: 48),
+          SizedBox(height: 10),
+          Text(title, textAlign: TextAlign.center),
+        ],
+      ),
+    );
+  }
+}

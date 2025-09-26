@@ -52,16 +52,36 @@ class _OrderScreenState extends State<OrderScreen> {
   bool isLoading = true;
   String? errorMsg;
   final ApiService apiService = ApiService();
+  bool _isAdmin = false;
 
   @override
   void initState() {
     super.initState();
+    _checkIfAdmin();
     fetchOrders();
   }
 
   Future<String> _getToken() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getString('token') ?? '';
+  }
+
+  Future<void> _checkIfAdmin() async {
+    final apiService = ApiService();
+    final token = await _getToken();
+    final baseUrl = apiService.baseUrl;
+    final response = await http.get(
+      Uri.parse('${baseUrl}users/'),
+      headers: {'Authorization': 'Bearer $token'},
+    );
+    if (response.statusCode == 200) {
+      final userMap = json.decode(response.body);
+      if (userMap['user_type'] == 'admin') {
+        setState(() {
+          _isAdmin = true;
+        });
+      }
+    }
   }
 
   Future<void> fetchOrders() async {
@@ -92,6 +112,28 @@ class _OrderScreenState extends State<OrderScreen> {
     }
   }
 
+  Future<void> _deleteOrder(int orderId) async {
+    final apiService = ApiService();
+    final token = await _getToken();
+    final baseUrl = apiService.baseUrl;
+    final response = await http.delete(
+      Uri.parse('${baseUrl}orders/$orderId/'),
+      headers: {'Authorization': 'Bearer $token'},
+    );
+    if (response.statusCode == 204 || response.statusCode == 200) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Order deleted')));
+      setState(() {
+        // Refresh orders list after deletion
+      });
+    } else {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Failed to delete order')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (isLoading) {
@@ -108,28 +150,41 @@ class _OrderScreenState extends State<OrderScreen> {
     }
     return Scaffold(
       appBar: AppBar(title: Text('Orders')),
-      body: ListView.builder(
-        itemCount: orders.length,
-        itemBuilder: (context, index) {
-          final order = orders[index];
-          return Card(
-            margin: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: ListTile(
-              title: Text('Invoice: ${order.invoiceNumber}'),
-              subtitle: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Total: \$${order.totalPrice.toStringAsFixed(2)}'),
-                  Text('Status: ${order.status}'),
-                  Text('Payment: ${order.paymentMethod}'),
-                  Text('Created: ${order.createdAt}'),
-                  Text('Items: ${order.items.join(', ')}'),
-                ],
-              ),
+      body: _buildOrderList(orders),
+    );
+  }
+
+  Widget _buildOrderList(List orders) {
+    return ListView.builder(
+      itemCount: orders.length,
+      itemBuilder: (context, index) {
+        final order = orders[index];
+        return Card(
+          margin: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: ListTile(
+            title: Text('Order #${order.invoiceNumber}'),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Total: \$${order.totalPrice.toStringAsFixed(2)}'),
+                Text('Status: ${order.status}'),
+                Text('Payment: ${order.paymentMethod}'),
+                Text('Created: ${order.createdAt}'),
+                Text('Items: ${order.items.join(', ')}'),
+              ],
             ),
-          );
-        },
-      ),
+            trailing:
+                _isAdmin
+                    ? IconButton(
+                      icon: Icon(Icons.delete, color: Colors.red),
+                      onPressed: () async {
+                        await _deleteOrder(order.id);
+                      },
+                    )
+                    : null,
+          ),
+        );
+      },
     );
   }
 }

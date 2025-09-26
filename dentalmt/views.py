@@ -7,6 +7,9 @@ from .serializers import *
 from django.contrib.auth.models import User
 from rest_framework import serializers
 from django_filters.rest_framework import DjangoFilterBackend
+from rest_framework.views import APIView
+from rest_framework.response import Response
+from rest_framework import status
 
 class IsAdmin(BasePermission):
     def has_permission(self, request, view):
@@ -34,8 +37,7 @@ class ProductListCreateView(generics.ListCreateAPIView):
         if self.request.method == 'GET':
             return [IsAuthenticated()]
         # Only supplier and admin can POST (create)
-        return [IsSupplier()]
-        return [IsAdmin()]
+        return [IsSupplier(), IsAdmin()]
 
 class ProductDetailView(generics.RetrieveUpdateDestroyAPIView):
     queryset = Product.objects.all()
@@ -45,8 +47,7 @@ class ProductDetailView(generics.RetrieveUpdateDestroyAPIView):
         if self.request.method == 'GET':
             return [IsAuthenticated()]
         # Only supplier and admin can update/delete
-        return [IsSupplier()]
-        return [IsAdmin()]
+        return [IsSupplier(), IsAdmin()]
 
 class CartItemListCreateView(generics.ListCreateAPIView):
     serializer_class = CartItemSerializer
@@ -85,15 +86,14 @@ class CartItemDetailView(generics.RetrieveUpdateDestroyAPIView):
     serializer_class = CartItemSerializer
     permission_classes = [IsBuyer]
 
-class OrderListCreateView(generics.ListCreateAPIView):
+class OrderListCreateView(generics.ListCreateAPIView): # this permossio woooooooooooooooooooooorks
     queryset = Order.objects.all()
     serializer_class = OrderSerializer
     def get_permissions(self):
         if self.request.method == 'GET':
             return [IsAuthenticated()]
-        # Only supplier and admin can update/delete
-        return [IsBuyer()]
-        return [IsCourier()]
+        # Allow either buyer or courier (logical OR)
+        return [IsBuyer() if IsBuyer().has_permission(self.request, self) else IsCourier()]
 
     def perform_create(self, serializer):
         # Check for reorder: if an order with same buyer and items exists, set is_reordered=True
@@ -109,15 +109,27 @@ class OrderListCreateView(generics.ListCreateAPIView):
                 break
         serializer.save(is_reordered=is_reordered)
 
+class IsOrderCourierOrAdmin(BasePermission):
+    def has_object_permission(self, request, view, obj):
+        # Allow admin
+        if hasattr(request.user, 'profile') and request.user.profile.user_type == 'admin':
+            return True
+        # Allow courier assigned to this order's courier package
+        try:
+            courier_package = CourierPackage.objects.get(order=obj)
+            return courier_package.courier == request.user
+        except CourierPackage.DoesNotExist:
+            return False
+
 class OrderDetailView(generics.RetrieveUpdateDestroyAPIView):
     queryset = Order.objects.all()
     serializer_class = OrderSerializer
+
     def get_permissions(self):
         if self.request.method == 'GET':
             return [IsAuthenticated()]
-        # Only supplier and admin can update/delete
-        return [IsBuyer()]
-        return [IsCourier()]
+        # Only the assigned courier or admin can update/delete
+        return [IsOrderCourierOrAdmin()]
 
     @action(detail=False, methods=['get'])
     def history(self, request):
@@ -213,3 +225,28 @@ class UserListView(generics.RetrieveAPIView):
 
     def get_object(self):
         return self.request.user
+
+class AddCardView(generics.ListCreateAPIView):
+    queryset = CreditCard.objects.all()
+    serializer_class = CreditCardSerializer
+    permission_classes = [IsAuthenticated]
+
+    def perform_create(self, serializer):
+        serializer.save(user=self.request.user)
+
+class CourierPackageListCreateView(generics.ListCreateAPIView):
+    serializer_class = CourierPackageSerializer
+    permission_classes = [IsAuthenticated]
+    filter_backends = [DjangoFilterBackend]
+    
+
+    def get_queryset(self):
+        # Only show packages for the current courier and not delivered
+        return CourierPackage.objects.filter(courier=self.request.user)
+
+    def perform_create(self, serializer):
+        serializer.save(courier=self.request.user)
+class CourierPackageDetailView(generics.RetrieveUpdateDestroyAPIView):
+    queryset = CourierPackage.objects.all()
+    serializer_class = CourierPackageSerializer
+    permission_classes = [IsAuthenticated]

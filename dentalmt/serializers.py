@@ -65,11 +65,16 @@ class CartItemSerializer(serializers.ModelSerializer):
 
 
 class OrderSerializer(serializers.ModelSerializer):
-    items = serializers.PrimaryKeyRelatedField(queryset=Product.objects.all(), many=True)
-
     class Meta:
         model = Order
         fields = '__all__'
+
+    def create(self, validated_data):
+        user = validated_data['buyer']
+        validated_data['buyer_name'] = user.username
+        if hasattr(user, 'profile') and user.profile.profile_picture:
+            validated_data['buyer_picture'] = user.profile.profile_picture
+        return super().create(validated_data)
 
 class OrderHistorySerializer(serializers.ModelSerializer):
     class Meta:
@@ -112,3 +117,17 @@ class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = ['id', 'username', 'email', 'is_staff', 'is_active', 'profile']
+
+class CreditCardSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CreditCard
+        fields = [
+            'id', 'user', 'card_number', 'expiry_date', 'card_holder_name',
+            'cvv_code', 'payment_method_id', 'created_at'
+        ]
+
+# Django: serializers.py (add this serializer)
+class CourierPackageSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CourierPackage
+        fields = ['id', 'order', 'courier', 'earning', 'status', 'created_at']

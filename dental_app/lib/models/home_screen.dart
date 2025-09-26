@@ -9,6 +9,9 @@ import 'api_service.dart';
 import 'users.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'package:geolocator/geolocator.dart';
+import 'support_screen.dart';
+import 'delivery_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   @override
@@ -26,6 +29,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    _requestLocationPermission();
     _loadCurrentUser();
     _checkCartStatus();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -34,6 +38,10 @@ class _HomeScreenState extends State<HomeScreen> {
         DeviceOrientation.portraitDown,
       ]);
     });
+  }
+
+  Future<void> _requestLocationPermission() async {
+    await Geolocator.requestPermission();
   }
 
   Future<String> _getToken() async {
@@ -227,6 +235,18 @@ class _HomeScreenState extends State<HomeScreen> {
               Navigator.push(
                 context,
                 MaterialPageRoute(builder: (context) => OrderScreen()),
+              );
+            }),
+            _buildMenuButton(context, 'Support', Icons.support_agent, () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => SupportScreen()),
+              );
+            }),
+            _buildMenuButton(context, 'Delivery', Icons.local_shipping, () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => DeliveryScreen()),
               );
             }),
           ],

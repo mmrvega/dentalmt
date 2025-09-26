@@ -7,6 +7,8 @@ import 'package:geolocator/geolocator.dart';
 import 'api_service.dart';
 import 'cart_screen.dart';
 import 'map_screen.dart';
+import './add_card_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class PaymentScreen extends StatefulWidget {
   final double totalPrice;
@@ -32,12 +34,40 @@ class _PaymentScreenState extends State<PaymentScreen> {
   String? _promoCode;
   double _deliveryAmount = 3000; // Example
   bool _isSubmitting = false;
+  bool _hasCard = false;
 
   @override
   void initState() {
     super.initState();
-    _deliveryTime = DateTime.now(); // Set to current time on load
+    _deliveryTime = DateTime.now();
+    _requestLocationPermission();
     _getCurrentLocation();
+    _checkCardStatus();
+  }
+
+  Future<String> _getToken() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString('token') ?? '';
+  }
+
+  Future<void> _checkCardStatus() async {
+    final apiService = ApiService();
+    final token = await _getToken();
+    final baseUrl = apiService.baseUrl;
+    final response = await http.get(
+      Uri.parse('${baseUrl}add-card/'),
+      headers: {'Authorization': 'Bearer $token'},
+    );
+    if (response.statusCode == 200) {
+      final cardList = json.decode(response.body) as List;
+      setState(() {
+        _hasCard = cardList.isNotEmpty;
+      });
+    }
+  }
+
+  Future<void> _requestLocationPermission() async {
+    await Geolocator.requestPermission();
   }
 
   Future<void> _getCurrentLocation() async {
@@ -118,24 +148,33 @@ class _PaymentScreenState extends State<PaymentScreen> {
                 },
               ),
               RadioListTile<String>(
-                title: const Text('Card'),
+                title: Row(
+                  children: [
+                    if (_hasCard)
+                      const Icon(Icons.credit_card, color: Colors.red),
+                    const Text('Card'),
+                    if (!_hasCard) const Text('add card'),
+                  ],
+                ),
                 value: 'card',
                 groupValue: _paymentMethod,
                 onChanged: (v) {
                   setState(() => _paymentMethod = v!);
                   Navigator.pop(context);
-                  _addCreditCard();
+                  if (!_hasCard) {
+                    _addCreditCard();
+                  }
                 },
               ),
-              RadioListTile<String>(
-                title: const Text('Mobile Payment'),
-                value: 'mobile',
-                groupValue: _paymentMethod,
-                onChanged: (v) {
-                  setState(() => _paymentMethod = v!);
-                  Navigator.pop(context);
-                },
-              ),
+              //.. RadioListTile<String>(
+              //title: const Text('Mobile Payment'),
+              //value: 'mobile',
+              //groupValue: _paymentMethod,
+              //onChanged: (v) {
+              //setState(() => _paymentMethod = v!);
+              //  Navigator.pop(context);
+              //  },
+              //),
             ],
           ),
         );
@@ -147,7 +186,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(builder: (context) => AddCreditCardScreen()),
-    );
+    ).then((_) => _checkCardStatus());
   }
 
   double get totalWithDelivery => widget.totalPrice + _deliveryAmount;
@@ -435,17 +474,6 @@ class _PaymentScreenState extends State<PaymentScreen> {
                   ),
         ),
       ),
-    );
-  }
-}
-
-// Dummy credit card screen
-class AddCreditCardScreen extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Add Credit Card')),
-      body: Center(child: Text('Credit card info form goes here.')),
     );
   }
 }

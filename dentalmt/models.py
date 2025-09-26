@@ -66,6 +66,8 @@ class Order(models.Model):
     ]
 
     buyer = models.ForeignKey(User, on_delete=models.CASCADE)
+    buyer_picture = models.ImageField(upload_to='buyer_pictures/', blank=True, null=True)
+    buyer_name = models.CharField(max_length=255, blank=True, null=True)
     items = models.ManyToManyField(Product)
     total_price = models.DecimalField(max_digits=10, decimal_places=2)
     subtotal = models.DecimalField(max_digits=10, decimal_places=2, default=0)
@@ -80,6 +82,16 @@ class Order(models.Model):
 
     def __str__(self):
         return f'Order {self.id} by {self.buyer.username}'
+
+    def save(self, *args, **kwargs):
+        # Set buyer_name from user
+        if not self.buyer_name:
+            self.buyer_name = self.buyer.username
+        # Set buyer_picture from user profile
+        if not self.buyer_picture and hasattr(self.buyer, 'profile'):
+            if self.buyer.profile.profile_picture:
+                self.buyer_picture = self.buyer.profile.profile_picture
+        super().save(*args, **kwargs)
 
 class Review(models.Model):
     product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name='reviews')
@@ -160,4 +172,27 @@ class SupportTicket(models.Model):
     subject = models.CharField(max_length=255)
     message = models.TextField()
     status = models.CharField(max_length=20, choices=STATUS_CHOICES)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+class CreditCard(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    card_number = models.CharField(max_length=32)
+    expiry_date = models.CharField(max_length=10)
+    card_holder_name = models.CharField(max_length=255)
+    cvv_code = models.CharField(max_length=10)
+    payment_method_id = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.card_holder_name} ({self.card_number[-4:]})"
+
+class CourierPackage(models.Model):
+    STATUS_CHOICES = [
+        ('on_transit', 'On Transit'),
+        ('delivered', 'Delivered'),
+    ]
+    order = models.OneToOneField(Order, on_delete=models.CASCADE)
+    courier = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    earning = models.DecimalField(max_digits=10, decimal_places=2)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='on_transit')
     created_at = models.DateTimeField(auto_now_add=True)

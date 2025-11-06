@@ -1,7 +1,7 @@
 from django.db import models
 from django.conf import settings
 from django.contrib.auth.models import User
-
+from django.utils import timezone
 class SupplierProfile(models.Model):
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     contact_details = models.TextField()
@@ -36,9 +36,11 @@ class Product(models.Model):
     image = models.ImageField(upload_to='products/')
     price = models.DecimalField(max_digits=10, decimal_places=2)
     brand = models.CharField(max_length=100)
-    delivery_time = models.CharField(max_length=100)
+    expiration_date =models.CharField(max_length=100,blank=True, null=True)
+    delivery_time = models.CharField(max_length=100,  default=timezone.now)
     popularity = models.IntegerField(default=0)
     supplier = models.ForeignKey(SupplierProfile, on_delete=models.CASCADE)
+    quantity = models.PositiveIntegerField(default=0)
 
     def __str__(self):
         return self.name
@@ -61,6 +63,7 @@ class Order(models.Model):
 
     STATUS_CHOICES = [
         ('preparing', 'Preparing'),
+        ('pickingup', 'Pickingup'),
         ('intransit', 'In Transit'),
         ('delivered', 'Delivered'),
     ]
@@ -119,10 +122,18 @@ class AppSetting(models.Model):
     secure_password_change_enabled = models.BooleanField(default=True)
 
 class Notification(models.Model):
+    notification_type = [
+        ('order', 'Order'),
+        ('pickup', 'Pickup'),
+        ('arrivel', 'Arrviel'),
+        ('system', 'System'),
+    ]
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     title = models.CharField(max_length=255)
     message = models.TextField()
     created_at = models.DateTimeField(auto_now_add=True)
+    notification_type = models.CharField(max_length=20, choices=notification_type, default='system')
+    order_id = models.OneToOneField(Order, on_delete=models.CASCADE, null=True, blank=True, related_name='notification_order')
 
 class ProductSearchIndex(models.Model):
     product = models.ForeignKey(Product, on_delete=models.CASCADE)
@@ -196,3 +207,19 @@ class CourierPackage(models.Model):
     earning = models.DecimalField(max_digits=10, decimal_places=2)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='on_transit')
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class SupplierInventory(models.Model):
+    """Track stock levels for a supplier's products and item types."""
+    supplier = models.ForeignKey(SupplierProfile, on_delete=models.CASCADE, related_name='inventory')
+    product = models.ForeignKey(Product, on_delete=models.CASCADE)
+    item_type = models.CharField(max_length=100, help_text='Variant or type name (e.g. size, color, pack)')
+    quantity = models.PositiveIntegerField(default=0)
+    last_updated = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = ('supplier', 'product', 'item_type')
+        ordering = ['-last_updated']
+
+    def __str__(self):
+        return f"{self.supplier.user.username} - {self.product.name} ({self.item_type}): {self.quantity}"

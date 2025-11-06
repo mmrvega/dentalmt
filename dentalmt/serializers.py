@@ -22,7 +22,7 @@ class ProductSerializer(serializers.ModelSerializer):
     class Meta:
         model = Product
         fields = [
-            'id', 'name', 'image', 'price', 'brand', 'delivery_time',
+            'id', 'name', 'image', 'price', 'brand', 'quantity', 'expiration_date', 'delivery_time',
             'popularity', 'supplier', 'reviews', 'supplier_name', 'supplier_profile_picture'
         ]
 
@@ -131,3 +131,12 @@ class CourierPackageSerializer(serializers.ModelSerializer):
     class Meta:
         model = CourierPackage
         fields = ['id', 'order', 'courier', 'earning', 'status', 'created_at']
+
+
+class SupplierInventorySerializer(serializers.ModelSerializer):
+    product_name = serializers.CharField(source='product.name', read_only=True)
+    supplier = serializers.PrimaryKeyRelatedField(read_only=True)
+
+    class Meta:
+        model = SupplierInventory
+        fields = ['id', 'supplier', 'product', 'product_name', 'item_type', 'quantity', 'last_updated']

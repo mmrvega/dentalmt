@@ -27,6 +27,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
   String brand = '';
   String price = '';
   String? pickupDateTime;
+  String? expirationDate;
   String? imagePath;
   File? imageFile;
   bool isLoading = false;
@@ -41,6 +42,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
       brand = product.brand;
       price = product.price.toString();
       pickupDateTime = product.deliveryTime;
+      expirationDate = product.expirationDate;
       imagePath = product.image; // Set to old image URL by default
       imageFile = null;
     }
@@ -84,6 +86,26 @@ class _AddProductScreenState extends State<AddProductScreen> {
     }
   }
 
+  Future<void> _pickExpirationDate() async {
+    DateTime initial = DateTime.now();
+    if (expirationDate != null) {
+      try {
+        initial = DateTime.parse(expirationDate!);
+      } catch (_) {}
+    }
+    DateTime? pickedDate = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (pickedDate != null) {
+      setState(() {
+        expirationDate = pickedDate.toIso8601String();
+      });
+    }
+  }
+
   String? get formattedPickupDateTime {
     if (pickupDateTime == null) return null;
     try {
@@ -91,6 +113,16 @@ class _AddProductScreenState extends State<AddProductScreen> {
       return DateFormat('yyyy-MM-dd HH:mm').format(dt);
     } catch (_) {
       return pickupDateTime;
+    }
+  }
+
+  String? get formattedExpirationDate {
+    if (expirationDate == null) return null;
+    try {
+      final dt = DateTime.parse(expirationDate!);
+      return DateFormat('yyyy-MM-dd').format(dt);
+    } catch (_) {
+      return expirationDate;
     }
   }
 
@@ -120,6 +152,8 @@ class _AddProductScreenState extends State<AddProductScreen> {
       if (pickupDateTime != null) {
         request.fields['pickup_date_time'] = pickupDateTime!;
       }
+      // include expiration date if present
+      request.fields['expiration_date'] = expirationDate ?? '';
       // Always send a supplier id, fallback to widget.supplierId or 1 for admin
       final supplierIdToSend = widget.supplierId ?? 1;
       request.fields['supplier'] = supplierIdToSend.toString();
@@ -210,12 +244,12 @@ class _AddProductScreenState extends State<AddProductScreen> {
               SizedBox(height: 12),
               ListTile(
                 title: Text(
-                  pickupDateTime == null
-                      ? 'Select Pickup Date and Time'
-                      : 'Pickup: ${formattedPickupDateTime}',
+                  formattedExpirationDate == null
+                      ? 'Select Expiration Date'
+                      : 'Expires: ${formattedExpirationDate}',
                 ),
                 trailing: Icon(Icons.calendar_today),
-                onTap: _pickPickupDateTime,
+                onTap: _pickExpirationDate,
               ),
               SizedBox(height: 12),
               ListTile(

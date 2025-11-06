@@ -237,6 +237,26 @@ class _ProductCardState extends State<ProductCard> {
                           Text('Brand: ${widget.product.brand}'),
                           const SizedBox(height: 5),
 
+                          // Expiration date (if provided)
+                          if (widget.product.expirationDate != null &&
+                              widget.product.expirationDate!.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 5.0),
+                              child: Text(
+                                'Expires: ${formatDateTime(widget.product.expirationDate)}',
+                              ),
+                            ),
+
+                          const SizedBox(height: 5),
+
+                          // Show quantity only for suppliers
+                          if (userType == 'supplier')
+                            Padding(
+                              padding: const EdgeInsets.only(top: 5.0),
+                              child: Text(
+                                'Quantity: ${widget.product.quantity ?? 0}',
+                              ),
+                            ),
                           const SizedBox(height: 5),
                           // Popularity as 6 stars
                           Row(
@@ -245,7 +265,7 @@ class _ProductCardState extends State<ProductCard> {
                               ...List.generate(
                                 6,
                                 (i) => Icon(
-                                  i < (widget.product.popularity ?? 0)
+                                  i < widget.product.popularity
                                       ? Icons.star
                                       : Icons.star_border,
                                   color: Colors.amber,

@@ -51,6 +51,35 @@ class ApiService {
     }
   }
 
+  // Get current username info from Django users API /users
+  Future<String?> getCurrentUsername() async {
+    final token = await _getToken();
+    if (token.isEmpty) return null;
+    final response = await http.get(
+      Uri.parse(baseUrl + 'users/'),
+      headers: {'Authorization': 'Bearer $token'},
+    );
+    if (response.statusCode == 200) {
+      final decoded = json.decode(response.body);
+      final userId = _getUserIdFromToken(token);
+      if (userId != null) {
+        if (decoded is List) {
+          final user = decoded.firstWhere(
+            (u) => u['id'] == userId,
+            orElse: () => null,
+          );
+          return user != null ? user['username'] as String? : null;
+        } else if (decoded is Map<String, dynamic>) {
+          // If response is a single user object
+          if (decoded['id'] == userId) {
+            return decoded['username'] as String?;
+          }
+        }
+      }
+    }
+    return null;
+  }
+
   // Get current user info from Django users API
   Future<Map<String, dynamic>?> getCurrentUser() async {
     final token = await _getToken();

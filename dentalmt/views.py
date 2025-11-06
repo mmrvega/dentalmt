@@ -32,22 +32,24 @@ class ProductListCreateView(generics.ListCreateAPIView):
     serializer_class = ProductSerializer
     filter_backends = [DjangoFilterBackend]
     filterset_fields = ['id'] 
+    filterset_fields = ['supplier']
 
     def get_permissions(self):
         if self.request.method == 'GET':
             return [IsAuthenticated()]
         # Only supplier and admin can POST (create)
-        return [IsSupplier(), IsAdmin()]
+        return [IsSupplier()]
 
 class ProductDetailView(generics.RetrieveUpdateDestroyAPIView):
     queryset = Product.objects.all()
     serializer_class = ProductSerializer
+    
 
     def get_permissions(self):
         if self.request.method == 'GET':
             return [IsAuthenticated()]
         # Only supplier and admin can update/delete
-        return [IsSupplier(), IsAdmin()]
+        return [IsSupplier()]
 
 class CartItemListCreateView(generics.ListCreateAPIView):
     serializer_class = CartItemSerializer
@@ -107,7 +109,19 @@ class OrderListCreateView(generics.ListCreateAPIView): # this permossio wooooooo
             if set(items) == order_item_ids:
                 is_reordered = True
                 break
+        
+        # Save the order first to get an ID
         serializer.save(is_reordered=is_reordered)
+        order = serializer.instance
+
+        # Automatically create a notification for the new order
+        Notification.objects.create(
+            user=order.buyer,  # The user who made the order
+            title=f"New Order from {order.buyer.username}",
+            message=f"You have a new order #{order.id} with {order.items.count()} items.",
+            notification_type='order',
+            order_id=order
+        )
 
 class IsOrderCourierOrAdmin(BasePermission):
     def has_object_permission(self, request, view, obj):
@@ -183,6 +197,10 @@ class NotificationListCreateView(generics.ListCreateAPIView):
     serializer_class = NotificationSerializer
     permission_classes = [IsAuthenticated]
 
+  #  def get_queryset(self):
+        # Only show notifications for the current user
+   #     return Notification.objects.filter(user=self.request.user)
+
 class NotificationDetailView(generics.RetrieveUpdateDestroyAPIView):
     queryset = Notification.objects.all()
     serializer_class = NotificationSerializer
@@ -250,3 +268,44 @@ class CourierPackageDetailView(generics.RetrieveUpdateDestroyAPIView):
     queryset = CourierPackage.objects.all()
     serializer_class = CourierPackageSerializer
     permission_classes = [IsAuthenticated]
+
+
+class SupplierInventoryListCreateView(generics.ListCreateAPIView):
+    serializer_class = SupplierInventorySerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        # If admin, show all inventory; otherwise show only supplier's inventory
+        if hasattr(self.request.user, 'profile') and self.request.user.profile.user_type == 'admin':
+            return SupplierInventory.objects.all()
+        # Map request.user to SupplierProfile
+        try:
+            supplier_profile = self.request.user.profile.supplier_profile
+            if supplier_profile:
+                return SupplierInventory.objects.filter(supplier=supplier_profile)
+        except Exception:
+            pass
+        return SupplierInventory.objects.none()
+
+    def perform_create(self, serializer):
+        # Attach supplier automatically
+        supplier_profile = self.request.user.profile.supplier_profile
+        serializer.save(supplier=supplier_profile)
+
+
+class SupplierInventoryDetailView(generics.RetrieveUpdateDestroyAPIView):
+    queryset = SupplierInventory.objects.all()
+    serializer_class = SupplierInventorySerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        # Supplier can only access their own inventory; admin can access all
+        if hasattr(self.request.user, 'profile') and self.request.user.profile.user_type == 'admin':
+            return SupplierInventory.objects.all()
+        try:
+            supplier_profile = self.request.user.profile.supplier_profile
+            if supplier_profile:
+                return SupplierInventory.objects.filter(supplier=supplier_profile)
+        except Exception:
+            pass
+        return SupplierInventory.objects.none()

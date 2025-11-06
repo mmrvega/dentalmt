@@ -9,7 +9,11 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:geolocator/geolocator.dart';
 import 'dart:developer' as developer;
 
+//now you must do the supplier page that when you sumbit from buyer they can see it and accept it
 class DeliveryScreen extends StatefulWidget {
+  final int? orderId;
+
+  const DeliveryScreen({super.key, this.orderId});
   @override
   State<DeliveryScreen> createState() => _DeliveryScreenState();
 }
@@ -131,6 +135,54 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
   ) async {
     final token = await _getToken();
     final baseUrl = ApiService().baseUrl;
+
+    // Find the order from the state list to get buyer details for the notification.
+    final order = orders.firstWhere(
+      (o) => o['id'] == orderId,
+      orElse: () => null,
+    );
+
+    // Find and update the notification for the buyer.
+    if (order != null) {
+      try {
+        // 1. Fetch all notifications to find the one for this order.
+        final notificationsResponse = await http.get(
+          Uri.parse('${baseUrl}notifications/'),
+          headers: {'Authorization': 'Bearer $token'},
+        );
+
+        if (notificationsResponse.statusCode == 200) {
+          final List allNotifications = json.decode(notificationsResponse.body);
+          // Find the notification linked to the current order.
+          final notificationToUpdate = allNotifications.firstWhere(
+            (n) => n['order_id'] == orderId,
+            orElse: () => null,
+          );
+
+          if (notificationToUpdate != null) {
+            // 2. Update the existing notification with arrival details.
+            final notificationBody = {
+              'title': 'Order Arrived',
+              'message': 'Your order #${order['id']} has arrived.',
+              'notification_type': 'arrivel', // Change type to 'arrivel'
+            };
+            await http.patch(
+              Uri.parse(
+                '${baseUrl}notifications/${notificationToUpdate['id']}/',
+              ),
+              headers: {
+                'Authorization': 'Bearer $token',
+                'Content-Type': 'application/json',
+              },
+              body: jsonEncode(notificationBody),
+            );
+          }
+        }
+      } catch (e) {
+        developer.log('Failed to post arrival notification: $e');
+      }
+    }
+
     // Update courier package status
     await http.patch(
       Uri.parse('${baseUrl}courier_package/$courierPackageId/'),
@@ -202,20 +254,32 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
   @override
   Widget build(BuildContext context) {
     List<dynamic> sortedOrders = List.from(orders);
-    if (_currentLocation != null) {
-      sortedOrders.sort((a, b) {
-        final LatLng aLatLng = _parseLatLng(a['geolocation']);
-        final LatLng bLatLng = _parseLatLng(b['geolocation']);
-        final double aDist = _calculateDistance(_currentLocation!, aLatLng);
-        final double bDist = _calculateDistance(_currentLocation!, bLatLng);
-        return aDist.compareTo(bDist);
-      });
-    }
 
-    // If there is an on_transit package, show only that order
+    // If a package is in transit, always show that order first.
     if (_onTransitPackage != null) {
       final orderId = _onTransitPackage!['order'];
-      final order = orders.firstWhere(
+      sortedOrders = orders.where((o) => o['id'] == orderId).toList();
+    } else if (widget.orderId != null) {
+      // If an orderId is passed, show only that order
+      sortedOrders = orders.where((o) => o['id'] == widget.orderId).toList();
+    } else {
+      // Otherwise, show 'pickingup' orders and sort by distance
+      sortedOrders = orders.where((o) => o['status'] == 'pickingup').toList();
+      if (_currentLocation != null) {
+        sortedOrders.sort((a, b) {
+          final LatLng aLatLng = _parseLatLng(a['geolocation']);
+          final LatLng bLatLng = _parseLatLng(b['geolocation']);
+          final double aDist = _calculateDistance(_currentLocation!, aLatLng);
+          final double bDist = _calculateDistance(_currentLocation!, bLatLng);
+          return aDist.compareTo(bDist);
+        });
+      }
+    }
+
+    // If there is an on_transit package and it's the only one to show
+    if (_onTransitPackage != null) {
+      final orderId = _onTransitPackage!['order'];
+      final order = sortedOrders.firstWhere(
         (o) => o['id'] == orderId,
         orElse: () => null,
       );
@@ -488,12 +552,69 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                                               ) <
                                               1)
                                       ? () async {
+                                        // Update order status to intransit
+
                                         await _markCourierPackageDelivered(
                                           _onTransitPackage!['id'],
                                           orderId,
                                         );
                                       }
-                                      : null, // Disabled if distance >= 1km
+                                      : null,
+                            ),
+                            SizedBox(height: 10),
+                            ElevatedButton.icon(
+                              icon: Icon(Icons.map),
+                              label: Text('Open Map'),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.blue,
+                                minimumSize: Size(double.infinity, 44),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                              onPressed: () async {
+                                final originLat = _currentLocation!.latitude;
+                                final originLng = _currentLocation!.longitude;
+                                final destinationLat = latLng.latitude;
+                                final destinationLng = latLng.longitude;
+                                final url =
+                                    'https://www.google.com/maps/dir/$originLat,$originLng/$destinationLat,$destinationLng';
+                                await launchUrl(Uri.parse(url));
+                              },
+                            ),
+                            SizedBox(height: 10),
+                            ElevatedButton.icon(
+                              icon: Icon(Icons.cancel),
+                              label: Text('Cancel Delivery'),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.red,
+                                minimumSize: Size(double.infinity, 44),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                              onPressed: () async {
+                                // Set order status to pickingup and remove courier_package
+                                final token = await _getToken();
+                                final baseUrl = ApiService().baseUrl;
+                                await http.patch(
+                                  Uri.parse('${baseUrl}orders/$orderId/'),
+                                  headers: {
+                                    'Authorization': 'Bearer $token',
+                                    'Content-Type': 'application/json',
+                                  },
+                                  body: jsonEncode({'status': 'pickingup'}),
+                                );
+                                await http.delete(
+                                  Uri.parse(
+                                    '${baseUrl}courier_package/${_onTransitPackage!['id']}/',
+                                  ),
+                                  headers: {'Authorization': 'Bearer $token'},
+                                );
+                                await _fetchCourierPackage();
+                                await _fetchAll();
+                                setState(() {});
+                              },
                             ),
                           ],
                         ),
@@ -526,13 +647,12 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
       body:
           isLoading
               ? Center(child: CircularProgressIndicator())
+              : sortedOrders.isEmpty
+              ? Center(child: Text('No available orders.'))
               : ListView.builder(
                 itemCount: sortedOrders.length,
                 itemBuilder: (context, idx) {
                   final order = sortedOrders[idx];
-                  if (order['status'] != 'preparing') {
-                    return SizedBox.shrink();
-                  }
                   final buyerId = order['buyer'];
                   final username = order['buyer_name'] ?? 'Unknown';
                   final orderProducts = _getOrderProducts(order);
@@ -793,6 +913,19 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                                     );
                                     await _fetchAll();
                                     await _fetchCourierPackage();
+                                    final orderId = order['id'];
+
+                                    final token = await _getToken();
+                                    final baseUrl = ApiService().baseUrl;
+                                    await http.patch(
+                                      Uri.parse('${baseUrl}orders/$orderId/'),
+                                      headers: {
+                                        'Authorization': 'Bearer $token',
+                                        'Content-Type': 'application/json',
+                                      },
+                                      body: jsonEncode({'status': 'intransit'}),
+                                    );
+
                                     //add google maps here so so ican open googe maps with this  url https://www.google.com/maps/dir/origin/ditination
                                     final originLat =
                                         _currentLocation!.latitude;

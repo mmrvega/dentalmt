@@ -200,6 +200,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
       final profile = await apiService.getCurrentUser();
       final buyerId = profile?['user'];
 
+      final buyerName = await apiService.getCurrentUsername() ?? 'User';
       // Fetch cart items for buyer
       final cartResp = await http.get(
         Uri.parse('${baseUrl}cart/?buyer=$buyerId'),
@@ -209,6 +210,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
       final cartList = json.decode(cartResp.body) as List;
       // Just add what you find inside the cart (product ids, including duplicates)
       final cartProductIds = cartList.map((e) => e['product']).toList();
+      final itemCount = cartProductIds.length;
 
       // Generate invoice number (simple random for demo)
       final invoiceNumber = 'INV${DateTime.now().millisecondsSinceEpoch}';
@@ -273,7 +275,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
       appBar: AppBar(
         title: const Text('Complete Payment'),
         elevation: 0,
-        backgroundColor: Colors.transparent,
+        backgroundColor: const Color.fromARGB(0, 202, 167, 167),
         foregroundColor: Colors.black,
       ),
       body: ListView(

@@ -14,6 +14,7 @@ from .views import (
     UserListView, # add this import
     AddCardView,
     CourierPackageListCreateView, CourierPackageDetailView
+    , SupplierInventoryListCreateView, SupplierInventoryDetailView
 )
 from django.conf import settings
 from django.conf.urls.static import static
@@ -47,6 +48,8 @@ urlpatterns = [
     path('api/add-card/', AddCardView.as_view()),
     path('api/courier_package/', CourierPackageListCreateView.as_view()),
     path('api/courier_package/<int:pk>/', CourierPackageDetailView.as_view()),
+    path('api/supplierinventory/', SupplierInventoryListCreateView.as_view(), name='supplierinventory-list-create'),
+    path('api/supplierinventory/<int:pk>/', SupplierInventoryDetailView.as_view(), name='supplierinventory-detail'),
 ]
 
 if settings.DEBUG:

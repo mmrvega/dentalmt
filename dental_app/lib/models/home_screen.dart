@@ -12,6 +12,8 @@ import 'package:http/http.dart' as http;
 import 'package:geolocator/geolocator.dart';
 import 'support_screen.dart';
 import 'delivery_screen.dart';
+import 'notification_screen.dart';
+import 'supplier_inventory_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   @override
@@ -23,6 +25,7 @@ class _HomeScreenState extends State<HomeScreen> {
   ProfileModel? profile;
   String? errorMsg;
   bool isCartEmpty = true;
+  bool _hasNotifications = false;
   int _cartItemCount = 0;
   final ApiService apiService = ApiService();
 
@@ -32,6 +35,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _requestLocationPermission();
     _loadCurrentUser();
     _checkCartStatus();
+    _checkNotifications();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       SystemChrome.setPreferredOrientations([
         DeviceOrientation.portraitUp,
@@ -75,6 +79,59 @@ class _HomeScreenState extends State<HomeScreen> {
     } catch (e) {
       // Handle error if needed
     }
+  }
+
+  Future<void> _checkNotifications() async {
+    try {
+      final token = await _getToken();
+      final baseUrl = apiService.baseUrl;
+
+      // Fetch notifications, orders, and profile in parallel
+      final responses = await Future.wait([
+        http.get(
+          Uri.parse('${baseUrl}notifications/'),
+          headers: {'Authorization': 'Bearer $token'},
+        ),
+        http.get(
+          Uri.parse('${baseUrl}orders/'),
+          headers: {'Authorization': 'Bearer $token'},
+        ),
+        apiService.getCurrentUser(),
+      ]);
+
+      final notificationsResp = responses[0] as http.Response;
+      final ordersResp = responses[1] as http.Response;
+      final profileData = responses[2] as Map<String, dynamic>?;
+
+      if (notificationsResp.statusCode == 200 && ordersResp.statusCode == 200) {
+        final List notifications = json.decode(notificationsResp.body);
+        final List orders = json.decode(ordersResp.body);
+        final userType = profileData?['user_type'];
+
+        List displayedNotifications = [];
+        if (userType == 'courier') {
+          final Map<int, String> orderStatusMap = {
+            for (var o in orders) o['id']: o['status'],
+          };
+          displayedNotifications =
+              notifications.where((notif) {
+                if (notif['notification_type'] == 'order') {
+                  final orderId = notif['order_id'];
+                  return orderStatusMap[orderId] == 'pickingup';
+                }
+                return true; // Show other notification types like 'system'
+              }).toList();
+        } else {
+          displayedNotifications = notifications;
+        }
+
+        if (mounted) {
+          setState(() {
+            _hasNotifications = displayedNotifications.isNotEmpty;
+          });
+        }
+      }
+    } catch (e) {}
   }
 
   Future<void> _loadCurrentUser() async {
@@ -180,6 +237,35 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
         actions: [
+          Stack(
+            children: [
+              IconButton(
+                icon: Icon(Icons.notifications),
+                tooltip: 'Notifications',
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => NotificationScreen(),
+                    ),
+                  ).then((_) => _checkNotifications()); // Refresh on return
+                },
+              ),
+              if (_hasNotifications)
+                Positioned(
+                  right: 11,
+                  top: 11,
+                  child: Container(
+                    padding: EdgeInsets.all(2),
+                    decoration: BoxDecoration(
+                      color: Colors.red,
+                      shape: BoxShape.circle,
+                    ),
+                    constraints: BoxConstraints(minWidth: 8, minHeight: 8),
+                  ),
+                ),
+            ],
+          ),
           if (!isCartEmpty)
             Stack(
               children: [
@@ -247,6 +333,14 @@ class _HomeScreenState extends State<HomeScreen> {
               Navigator.push(
                 context,
                 MaterialPageRoute(builder: (context) => DeliveryScreen()),
+              );
+            }),
+            _buildMenuButton(context, 'Inventory', Icons.inventory, () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => SupplierInventoryScreen(),
+                ),
               );
             }),
           ],

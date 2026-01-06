@@ -10,6 +10,7 @@ from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
+from rest_framework.exceptions import ValidationError
 
 class IsAdmin(BasePermission):
     def has_permission(self, request, view):
@@ -40,6 +41,38 @@ class ProductListCreateView(generics.ListCreateAPIView):
         # Only supplier and admin can POST (create)
         return [IsSupplier()]
 
+    def perform_create(self, serializer):
+        # Attach supplier automatically from the authenticated user's profile
+        supplier_profile = None
+        try:
+            if hasattr(self.request.user, 'profile'):
+                supplier_profile = self.request.user.profile.supplier_profile
+            if not supplier_profile:
+                supplier_profile = SupplierProfile.objects.filter(user=self.request.user).first()
+        except Exception:
+            supplier_profile = None
+
+        # If the current user is admin, allow specifying supplier explicitly in the payload
+        user = self.request.user
+        try:
+            if hasattr(user, 'profile') and user.profile.user_type == 'admin':
+                supplier_pk = self.request.data.get('supplier')
+                if supplier_pk:
+                    try:
+                        supplier_profile = SupplierProfile.objects.get(pk=supplier_pk)
+                    except SupplierProfile.DoesNotExist:
+                        raise ValidationError(f'Supplier with id {supplier_pk} does not exist')
+                else:
+                    raise ValidationError('Admin must provide a supplier id when creating a product')
+
+        except Exception:
+            pass
+
+        if supplier_profile is None:
+            raise ValidationError('Authenticated user does not have an associated SupplierProfile')
+
+        serializer.save(supplier=supplier_profile)
+
 class ProductDetailView(generics.RetrieveUpdateDestroyAPIView):
     queryset = Product.objects.all()
     serializer_class = ProductSerializer
@@ -50,6 +83,12 @@ class ProductDetailView(generics.RetrieveUpdateDestroyAPIView):
             return [IsAuthenticated()]
         # Only supplier and admin can update/delete
         return [IsSupplier()]
+
+    def perform_update(self, serializer):
+        # Ensure supplier cannot be reassigned by the client; keep existing supplier
+        instance = serializer.instance
+        supplier_profile = instance.supplier
+        serializer.save(supplier=supplier_profile)
 
 class CartItemListCreateView(generics.ListCreateAPIView):
     serializer_class = CartItemSerializer

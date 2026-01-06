@@ -46,6 +46,8 @@ class RegistrationSerializer(serializers.Serializer):
 class ProductSerializer(serializers.ModelSerializer):
     supplier_name = serializers.SerializerMethodField()
     supplier_profile_picture = serializers.SerializerMethodField()
+    # Make supplier read-only; the API will set it from the authenticated user
+    supplier = serializers.PrimaryKeyRelatedField(read_only=True)
     reviews = ReviewSerializer(many=True, read_only=True)
 
     class Meta:

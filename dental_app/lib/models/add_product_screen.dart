@@ -322,6 +322,8 @@ class _AddProductScreenState extends State<AddProductScreen> {
                               style: TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 18,
+
+                                color: const Color.fromARGB(255, 255, 255, 255),
                               ),
                             ),
                   ),

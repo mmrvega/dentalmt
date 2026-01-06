@@ -17,6 +17,7 @@ class AddToCartScreen extends StatefulWidget {
 
 class _AddToCartScreenState extends State<AddToCartScreen> {
   int _quantity = 1;
+  late int _available;
   bool _isLoading = false;
 
   double get totalPrice => widget.product.price * _quantity;
@@ -39,6 +40,15 @@ class _AddToCartScreenState extends State<AddToCartScreen> {
     );
     setState(() => _isLoading = false);
     if (response.statusCode == 201 || response.statusCode == 200) {
+      // If add succeeded, optionally adjust available locally
+      setState(() {
+        if (_available >= _quantity) {
+          _available = _available - _quantity;
+          // ensure quantity doesn't exceed new availability
+          if (_available == 0) _quantity = 0;
+          if (_quantity > _available && _available > 0) _quantity = _available;
+        }
+      });
       Navigator.pushAndRemoveUntil(
         context,
         MaterialPageRoute(builder: (context) => ProductScreen()),
@@ -53,6 +63,7 @@ class _AddToCartScreenState extends State<AddToCartScreen> {
 
   @override
   Widget build(BuildContext context) {
+    _available = widget.product.quantity ?? 0;
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: AppBar(
@@ -162,7 +173,23 @@ class _AddToCartScreenState extends State<AddToCartScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('Quantity:', style: TextStyle(fontSize: 18)),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Quantity:',
+                            style: TextStyle(fontSize: 18),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Available: $_available',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Colors.grey[600],
+                            ),
+                          ),
+                        ],
+                      ),
                       Container(
                         decoration: BoxDecoration(
                           color: Colors.grey[200],
@@ -184,11 +211,28 @@ class _AddToCartScreenState extends State<AddToCartScreen> {
                             ),
                             IconButton(
                               icon: const Icon(Icons.add),
-                              onPressed: () {
-                                setState(() {
-                                  _quantity++;
-                                });
-                              },
+                              onPressed:
+                                  _available > 0
+                                      ? () {
+                                        setState(() {
+                                          // Only allow increment up to available
+                                          if (_quantity < _available) {
+                                            _quantity++;
+                                          } else {
+                                            // Optionally show a small message
+                                            ScaffoldMessenger.of(
+                                              context,
+                                            ).showSnackBar(
+                                              SnackBar(
+                                                content: Text(
+                                                  'Cannot add more than available stock ($_available)',
+                                                ),
+                                              ),
+                                            );
+                                          }
+                                        });
+                                      }
+                                      : null,
                             ),
                           ],
                         ),

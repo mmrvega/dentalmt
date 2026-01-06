@@ -11,6 +11,8 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
 from pathlib import Path
+# Add your Elastic Beanstalk URL to ALLOWED_HOSTS
+ALLOWED_HOSTS = ['dentallink.eu-north-1.elasticbeanstalk.com', 'localhost', '*']
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -30,7 +32,7 @@ SECRET_KEY = 'django-insecure-7k^-^n^ut#gs2fz12u*%zvv6ez+x2==k#(qz=6##(k4ebn1izq
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = ['192.168.9.170','127.0.0.1','192.168.4.100','192.168.0.109' , '192.168.0.110']
+#ALLOWED_HOSTS = ['192.168.9.170','127.0.0.1','192.168.4.100','192.168.0.109' , '192.168.0.110']
 
 
 # Application definition

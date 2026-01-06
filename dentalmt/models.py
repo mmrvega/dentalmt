@@ -2,6 +2,9 @@ from django.db import models
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.utils import timezone
+from django.db.models.signals import post_save
+from django.dispatch import receiver
+from django.db.models.signals import m2m_changed
 class SupplierProfile(models.Model):
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     contact_details = models.TextField()
@@ -41,6 +44,8 @@ class Product(models.Model):
     popularity = models.IntegerField(default=0)
     supplier = models.ForeignKey(SupplierProfile, on_delete=models.CASCADE)
     quantity = models.PositiveIntegerField(default=0)
+    # Total number of items bought from this product
+    bought_items = models.PositiveIntegerField(default=0)
 
     def __str__(self):
         return self.name
@@ -66,6 +71,7 @@ class Order(models.Model):
         ('pickingup', 'Pickingup'),
         ('intransit', 'In Transit'),
         ('delivered', 'Delivered'),
+        ('declined', 'Declined'),
     ]
 
     buyer = models.ForeignKey(User, on_delete=models.CASCADE)
@@ -82,6 +88,8 @@ class Order(models.Model):
     geolocation = models.CharField(max_length=100, blank=True, null=True)
     invoice_number = models.CharField(max_length=100, unique=True)
     is_reordered = models.BooleanField(default=False)
+    # Optional: link an Order to a specific Supplier when creating per-supplier orders
+    supplier = models.ForeignKey(SupplierProfile, on_delete=models.SET_NULL, null=True, blank=True)
 
     def __str__(self):
         return f'Order {self.id} by {self.buyer.username}'
@@ -95,6 +103,39 @@ class Order(models.Model):
             if self.buyer.profile.profile_picture:
                 self.buyer_picture = self.buyer.profile.profile_picture
         super().save(*args, **kwargs)
+
+
+# When products are added to an Order (ManyToMany), create SupplierOrder entries
+@receiver(m2m_changed, sender=Order.items.through)
+def create_supplier_orders_on_items(sender, instance, action, reverse, model, pk_set, **kwargs):
+    """
+    When items are added to an Order, create one SupplierOrder per product (linked to the Order)
+    and update the Product.quantity and Product.bought_items accordingly.
+    Assumes each added product corresponds to a single quantity purchased. If you store
+    per-item quantities elsewhere, adjust this logic accordingly.
+    """
+    if action != 'post_add':
+        return
+    try:
+        for pid in pk_set:
+            try:
+                prod = Product.objects.get(pk=pid)
+            except Product.DoesNotExist:
+                continue
+            # create SupplierOrder if not already present for this order+product
+            SupplierOrder.objects.get_or_create(
+                order=instance,
+                product=prod,
+                defaults={'buyer': instance.buyer, 'status': 'pending'},
+            )
+            # decrement product quantity by 1 and increment bought_items
+            if prod.quantity > 0:
+                prod.quantity = max(0, prod.quantity - 1)
+            prod.bought_items = (prod.bought_items or 0) + 1
+            prod.save()
+    except Exception:
+        # don't raise from signal
+        pass
 
 class Review(models.Model):
     product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name='reviews')
@@ -147,10 +188,16 @@ class SupplierOrder(models.Model):
         ('ready', 'Ready'),
         ('pickup', 'Pickup'),
     ]
+    # Make order nullable to avoid migration issues when adding this field
+    # to an existing table. After creating and applying migrations you can
+    # backfill or make this non-nullable in a subsequent migration.
+    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name='supplier_orders', null=True, blank=True)
     product = models.ForeignKey(Product, on_delete=models.CASCADE)
     buyer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES)
     created_at = models.DateTimeField(auto_now_add=True)
+    class Meta:
+        unique_together = ('order', 'product')
 
 class DeliveryRequest(models.Model):
     STATUS_CHOICES = [
@@ -215,6 +262,14 @@ class SupplierInventory(models.Model):
     product = models.ForeignKey(Product, on_delete=models.CASCADE)
     item_type = models.CharField(max_length=100, help_text='Variant or type name (e.g. size, color, pack)')
     quantity = models.PositiveIntegerField(default=0)
+    # Statistics / summary fields for inventory management
+    total_sales = models.PositiveIntegerField(default=0, help_text='Total number of items sold')
+    expired_products = models.PositiveIntegerField(default=0, help_text='Count of expired items')
+    out_of_stock = models.PositiveIntegerField(default=0, help_text='Count of out-of-stock items')
+    total_profit = models.DecimalField(max_digits=12, decimal_places=2, default=0.00, help_text='Total profit from sales for this inventory entry')
+    # Additional inventory counters
+    remaining_items = models.PositiveIntegerField(default=0, help_text='Remaining items currently available')
+    bought_items = models.PositiveIntegerField(default=0, help_text='Total items purchased by buyers for this product/variant')
     last_updated = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -223,3 +278,40 @@ class SupplierInventory(models.Model):
 
     def __str__(self):
         return f"{self.supplier.user.username} - {self.product.name} ({self.item_type}): {self.quantity}"
+
+
+# Keep SupplierInventory in sync with Product where appropriate
+@receiver(post_save, sender=Product)
+def sync_inventory_on_product_save(sender, instance, created, **kwargs):
+    """
+    When a Product is saved, sync related SupplierInventory rows so the
+    frontend can display consistent remaining counts. This will set
+    remaining_items to the Product.quantity for all inventory rows linked
+    to this product. It also updates last_updated timestamp.
+    """
+    try:
+        # Avoid circular import issues; SupplierInventory is defined above
+        SupplierInventory.objects.filter(product=instance).update(
+            remaining_items=instance.quantity,
+            last_updated=timezone.now(),
+        )
+    except Exception:
+        # Be defensive: do not raise from signal handler
+        pass
+
+
+# When a SupplierOrder status changes, check if all supplier orders for the parent Order
+# have been accepted; if so, update the main Order.status to 'pickingup'.
+@receiver(post_save, sender=SupplierOrder)
+def update_order_status_on_supplierorder(sender, instance, created, **kwargs):
+    try:
+        order = instance.order
+        # Fetch all supplier orders for this order
+        supplier_orders = SupplierOrder.objects.filter(order=order)
+        if supplier_orders.exists() and all(so.status == 'accepted' for so in supplier_orders):
+            # set main order status to pickingup if not already
+            if order.status != 'pickingup':
+                order.status = 'pickingup'
+                order.save()
+    except Exception:
+        pass

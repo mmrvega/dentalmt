@@ -5,7 +5,7 @@ import 'product.dart'; // Import your Product model
 import 'order.dart'; // Import your Order model
 
 class ApiService {
-  final String baseUrl = 'http://192.168.2.169:8000/api/';
+  final String baseUrl = 'http://192.168.9.170:8000/api/';
 
   // Fetch token from SharedPreferences
   Future<String> _getToken() async {
@@ -32,6 +32,31 @@ class ApiService {
       return data['access']; // Assuming 'access' is the token field in your response
     } else {
       throw Exception('Failed to log in');
+    }
+  }
+
+  // Register a new buyer
+  Future<Map<String, dynamic>> register(
+    String username,
+    String email,
+    String password,
+  ) async {
+    final response = await http.post(
+      Uri.parse(baseUrl + 'register/'),
+      headers: {'Content-Type': 'application/json'},
+      body: json.encode({
+        'username': username,
+        'email': email,
+        'password': password,
+        'password2': password,
+      }),
+    );
+
+    if (response.statusCode == 201) {
+      return json.decode(response.body) as Map<String, dynamic>;
+    } else {
+      // Forward server error message for UI display
+      throw Exception('Failed to register: ${response.body}');
     }
   }
 

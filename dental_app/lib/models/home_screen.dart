@@ -310,40 +310,126 @@ class _HomeScreenState extends State<HomeScreen> {
           crossAxisCount: 2,
           crossAxisSpacing: 16,
           mainAxisSpacing: 16,
-          children: [
-            _buildMenuButton(context, 'View Products', Icons.shopping_bag, () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => ProductScreen()),
+          // Build menu buttons depending on the current user's role.
+          children: () {
+            final List<Widget> menuItems = [];
+            final String? userType = profile?.userType;
+
+            // Supplier: Inventory, View Orders, View Products, Support
+            if (userType == 'supplier') {
+              menuItems.add(
+                _buildMenuButton(context, 'Inventory', Icons.inventory, () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => SupplierInventoryScreen(),
+                    ),
+                  );
+                }),
               );
-            }),
-            _buildMenuButton(context, 'View Orders', Icons.receipt, () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => OrderScreen()),
+              menuItems.add(
+                _buildMenuButton(context, 'View Orders', Icons.receipt, () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (context) => OrderScreen()),
+                  );
+                }),
               );
-            }),
-            _buildMenuButton(context, 'Support', Icons.support_agent, () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => SupportScreen()),
-              );
-            }),
-            _buildMenuButton(context, 'Delivery', Icons.local_shipping, () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => DeliveryScreen()),
-              );
-            }),
-            _buildMenuButton(context, 'Inventory', Icons.inventory, () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => SupplierInventoryScreen(),
+              menuItems.add(
+                _buildMenuButton(
+                  context,
+                  'View Products',
+                  Icons.shopping_bag,
+                  () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (context) => ProductScreen()),
+                    );
+                  },
                 ),
               );
-            }),
-          ],
+              menuItems.add(
+                _buildMenuButton(context, 'Support', Icons.support_agent, () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (context) => SupportScreen()),
+                  );
+                }),
+              );
+              return menuItems;
+            }
+
+            // Buyer: View Products, Support
+            if (userType == 'buyer' || userType == 'customer') {
+              menuItems.add(
+                _buildMenuButton(
+                  context,
+                  'View Products',
+                  Icons.shopping_bag,
+                  () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (context) => ProductScreen()),
+                    );
+                  },
+                ),
+              );
+              menuItems.add(
+                _buildMenuButton(context, 'Support', Icons.support_agent, () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (context) => SupportScreen()),
+                  );
+                }),
+              );
+              return menuItems;
+            }
+
+            // Courier: Delivery, Support
+            if (userType == 'courier') {
+              menuItems.add(
+                _buildMenuButton(context, 'Delivery', Icons.local_shipping, () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (context) => DeliveryScreen()),
+                  );
+                }),
+              );
+              menuItems.add(
+                _buildMenuButton(context, 'Support', Icons.support_agent, () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (context) => SupportScreen()),
+                  );
+                }),
+              );
+              return menuItems;
+            }
+
+            // Fallback while profile is loading or for unknown roles: show View Products and Support
+            menuItems.add(
+              _buildMenuButton(
+                context,
+                'View Products',
+                Icons.shopping_bag,
+                () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (context) => ProductScreen()),
+                  );
+                },
+              ),
+            );
+            menuItems.add(
+              _buildMenuButton(context, 'Support', Icons.support_agent, () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => SupportScreen()),
+                );
+              }),
+            );
+            return menuItems;
+          }(),
         ),
       ),
     );

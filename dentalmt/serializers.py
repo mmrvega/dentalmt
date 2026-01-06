@@ -2,7 +2,6 @@ from rest_framework import serializers
 from .models import *
 from django.contrib.auth.models import User
 
-
         
 class ReviewSerializer(serializers.ModelSerializer):
     class Meta:
@@ -14,6 +13,36 @@ class UserSerializer(serializers.ModelSerializer):
         model = User
         fields = ['id', 'username', 'email', 'is_staff', 'is_active']
 
+
+# Serializer for user registration
+class RegistrationSerializer(serializers.Serializer):
+    username = serializers.CharField(max_length=150)
+    email = serializers.EmailField()
+    password = serializers.CharField(write_only=True)
+    password2 = serializers.CharField(write_only=True)
+
+    def validate(self, data):
+        if data['password'] != data['password2']:
+            raise serializers.ValidationError('Passwords do not match')
+        if User.objects.filter(username=data['username']).exists():
+            raise serializers.ValidationError('Username already exists')
+        if User.objects.filter(email=data['email']).exists():
+            raise serializers.ValidationError('Email already in use')
+        return data
+
+    def create(self, validated_data):
+        username = validated_data['username']
+        email = validated_data['email']
+        password = validated_data['password']
+        user = User.objects.create_user(username=username, email=email, password=password)
+        # Create a buyer profile for this user
+        try:
+            UserProfile.objects.create(user=user, user_type='buyer')
+        except Exception:
+            # If profile creation fails, still return created user
+            pass
+        return user
+
 class ProductSerializer(serializers.ModelSerializer):
     supplier_name = serializers.SerializerMethodField()
     supplier_profile_picture = serializers.SerializerMethodField()
@@ -23,7 +52,7 @@ class ProductSerializer(serializers.ModelSerializer):
         model = Product
         fields = [
             'id', 'name', 'image', 'price', 'brand', 'quantity', 'expiration_date', 'delivery_time',
-            'popularity', 'supplier', 'reviews', 'supplier_name', 'supplier_profile_picture'
+            'popularity', 'supplier', 'reviews', 'supplier_name', 'supplier_profile_picture','bought_items'
         ]
 
     def get_supplier_name(self, obj):
@@ -136,7 +165,24 @@ class CourierPackageSerializer(serializers.ModelSerializer):
 class SupplierInventorySerializer(serializers.ModelSerializer):
     product_name = serializers.CharField(source='product.name', read_only=True)
     supplier = serializers.PrimaryKeyRelatedField(read_only=True)
+    # Expose some product fields for convenience in frontend
+    product_expiration_date = serializers.CharField(source='product.expiration_date', read_only=True)
+    product_price = serializers.SerializerMethodField()
+    product_quantity = serializers.IntegerField(source='product.quantity', read_only=True)
+    product_brand = serializers.CharField(source='product.brand', read_only=True)
+    product_image = serializers.CharField(source='product.image', read_only=True)
+
+    def get_product_price(self, obj):
+        try:
+            return str(obj.product.price)
+        except Exception:
+            return None
 
     class Meta:
         model = SupplierInventory
-        fields = ['id', 'supplier', 'product', 'product_name', 'item_type', 'quantity', 'last_updated']
+        fields = [
+            'id', 'supplier', 'product', 'product_name', 'item_type', 'quantity',
+            'last_updated', 'total_sales', 'expired_products', 'out_of_stock',
+            'total_profit', 'remaining_items', 'bought_items',
+            'product_expiration_date', 'product_price', 'product_quantity', 'product_brand', 'product_image'
+        ]

@@ -66,6 +66,11 @@ class _ProductScreenState extends State<ProductScreen> {
 
   List<Product> _applySearchAndFilter(List<Product> list) {
     var filtered = list;
+    // Remove products that are out of stock (quantity == 0)
+    filtered =
+        filtered
+            .where((p) => (p.quantity == null) || (p.quantity! > 0))
+            .toList();
     if (searchQuery.isNotEmpty) {
       filtered =
           filtered

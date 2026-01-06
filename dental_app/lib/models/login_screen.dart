@@ -61,6 +61,107 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  Future<void> _showRegisterDialog() async {
+    final TextEditingController regUsername = TextEditingController();
+    final TextEditingController regEmail = TextEditingController();
+    final TextEditingController regPassword = TextEditingController();
+    final TextEditingController regConfirm = TextEditingController();
+
+    await showDialog(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: Text('Register as Buyer'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: regUsername,
+                  decoration: InputDecoration(labelText: 'Username'),
+                ),
+                SizedBox(height: 8),
+                TextField(
+                  controller: regEmail,
+                  decoration: InputDecoration(labelText: 'Email'),
+                ),
+                SizedBox(height: 8),
+                TextField(
+                  controller: regPassword,
+                  obscureText: true,
+                  decoration: InputDecoration(labelText: 'Password'),
+                ),
+                SizedBox(height: 8),
+                TextField(
+                  controller: regConfirm,
+                  obscureText: true,
+                  decoration: InputDecoration(labelText: 'Confirm Password'),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                final username = regUsername.text.trim();
+                final email = regEmail.text.trim();
+                final password = regPassword.text;
+                final confirm = regConfirm.text;
+
+                if (username.isEmpty || email.isEmpty || password.isEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Please fill all fields')),
+                  );
+                  return;
+                }
+                if (password != confirm) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Passwords do not match')),
+                  );
+                  return;
+                }
+
+                try {
+                  final result = await apiService.register(
+                    username,
+                    email,
+                    password,
+                  );
+                  Navigator.pop(context);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Registered successfully. Logging in...'),
+                    ),
+                  );
+                  // Auto-login after successful registration
+                  final token = await apiService.login(username, password);
+                  final prefs = await SharedPreferences.getInstance();
+                  prefs.setString('token', token);
+                  Navigator.pushReplacement(
+                    context,
+                    MaterialPageRoute(builder: (context) => HomeScreen()),
+                  );
+                } catch (e) {
+                  Navigator.pop(context);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Registration failed: ${e.toString()}'),
+                    ),
+                  );
+                }
+              },
+              child: Text('Register'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -107,7 +208,9 @@ class _LoginScreenState extends State<LoginScreen> {
                         decoration: InputDecoration(
                           labelText: 'Username',
                           filled: true,
-                          fillColor: Colors.white, // changed from Colors.white.withOpacity(0.6)
+                          fillColor:
+                              Colors
+                                  .white, // changed from Colors.white.withOpacity(0.6)
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
                           ),
@@ -120,7 +223,9 @@ class _LoginScreenState extends State<LoginScreen> {
                         decoration: InputDecoration(
                           labelText: 'Password',
                           filled: true,
-                          fillColor: Colors.white, // changed from Colors.white.withOpacity(0.6)
+                          fillColor:
+                              Colors
+                                  .white, // changed from Colors.white.withOpacity(0.6)
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
                           ),
@@ -136,6 +241,11 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ),
                         child: Text('Login'),
+                      ),
+                      SizedBox(height: 8),
+                      TextButton(
+                        onPressed: _showRegisterDialog,
+                        child: Text('Register as Buyer'),
                       ),
                     ],
                   ),

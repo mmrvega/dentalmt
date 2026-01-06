@@ -26,6 +26,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
   String name = '';
   String brand = '';
   String price = '';
+  String quantity = '';
   String? pickupDateTime;
   String? expirationDate;
   String? imagePath;
@@ -41,6 +42,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
       name = product.name;
       brand = product.brand;
       price = product.price.toString();
+      quantity = product.quantity?.toString() ?? '';
       pickupDateTime = product.deliveryTime;
       expirationDate = product.expirationDate;
       imagePath = product.image; // Set to old image URL by default
@@ -157,6 +159,8 @@ class _AddProductScreenState extends State<AddProductScreen> {
       // Always send a supplier id, fallback to widget.supplierId or 1 for admin
       final supplierIdToSend = widget.supplierId ?? 1;
       request.fields['supplier'] = supplierIdToSend.toString();
+      // send quantity (fallback to 0 if empty)
+      request.fields['quantity'] = quantity.isNotEmpty ? quantity : '0';
 
       // Always send an image: if user picked a new one, use it, else use the old image URL
       if (imageFile != null) {
@@ -240,6 +244,15 @@ class _AddProductScreenState extends State<AddProductScreen> {
                 keyboardType: TextInputType.number,
                 validator: (v) => v == null || v.isEmpty ? 'Enter price' : null,
                 onSaved: (v) => price = v ?? '',
+              ),
+              SizedBox(height: 12),
+              TextFormField(
+                initialValue: quantity,
+                decoration: InputDecoration(labelText: 'Quantity'),
+                keyboardType: TextInputType.number,
+                validator:
+                    (v) => v == null || v.isEmpty ? 'Enter quantity' : null,
+                onSaved: (v) => quantity = v ?? '',
               ),
               SizedBox(height: 12),
               ListTile(

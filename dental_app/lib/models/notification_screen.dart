@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
 import 'api_service.dart';
 import 'delivery_screen.dart';
+import 'order.dart';
 import 'dart:developer' as devloper;
 
 class NotificationScreen extends StatefulWidget {
@@ -18,6 +18,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
   String? userType;
   int? currentUserId;
   int? currentuser;
+  int? _supplierId;
   final ApiService apiService = ApiService();
 
   @override
@@ -32,6 +33,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
       userType = profile?['user_type'];
       currentUserId = profile?['id'];
       currentuser = profile?['user'];
+      _supplierId = profile?['supplier_profile'] ?? profile?['user'];
     });
     await _fetchNotifications();
   }
@@ -39,6 +41,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
   Future<void> _fetchNotifications() async {
     final token = await apiService.getToken();
     final baseUrl = apiService.baseUrl;
+
     try {
       final responses = await Future.wait([
         http.get(
@@ -65,11 +68,50 @@ class _NotificationScreenState extends State<NotificationScreen> {
       }
 
       List filtered = [];
+
       if (userType == 'supplier') {
-        filtered =
-            fetchedNotifications
-                .where((n) => n['notification_type'] == 'order')
-                .toList();
+        // Only show order notifications that belong to orders assigned to this supplier
+        if (_supplierId != null) {
+          final int supplierId = _supplierId!;
+          final supplierOrderIds = <int>{};
+
+          for (var o in fetchedOrders) {
+            try {
+              final osupplier = o['supplier'];
+              if (osupplier == null) continue;
+              if (osupplier is int && osupplier == supplierId)
+                supplierOrderIds.add(o['id']);
+              else if (osupplier is Map &&
+                  osupplier.containsKey('id') &&
+                  osupplier['id'] == supplierId)
+                supplierOrderIds.add(o['id']);
+            } catch (_) {
+              continue;
+            }
+          }
+
+          filtered =
+              fetchedNotifications.where((n) {
+                if (n['notification_type'] != 'order') return false;
+                final oid = n['order_id'];
+                if (oid == null) return false;
+                return supplierOrderIds.contains(oid);
+              }).toList();
+        } else {
+          // fallback: if supplier id is unknown, try matching notifications addressed to this user
+          try {
+            filtered =
+                fetchedNotifications
+                    .where(
+                      (n) =>
+                          n['notification_type'] == 'order' &&
+                          n['user'] == currentuser,
+                    )
+                    .toList();
+          } catch (_) {
+            filtered = [];
+          }
+        }
       } else if (userType == 'buyer') {
         filtered =
             fetchedNotifications
@@ -79,7 +121,6 @@ class _NotificationScreenState extends State<NotificationScreen> {
                       n['user'] == currentuser,
                 )
                 .toList();
-
         devloper.log('currentUserId: $currentUserId');
         devloper.log('Notification user: $currentuser');
       } else if (userType == 'courier') {
@@ -97,6 +138,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
         isLoading = false;
       });
     } catch (e) {
+      devloper.log('Failed to fetch notifications: $e');
       setState(() {
         isLoading = false;
       });
@@ -109,6 +151,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
     final Map<int, String> orderStatusMap = {
       for (var o in orders) o['id']: o['status'],
     };
+
     final List displayedNotifications =
         userType == 'courier'
             ? notifications.where((notif) {
@@ -135,23 +178,35 @@ class _NotificationScreenState extends State<NotificationScreen> {
                   final isCourierOrder =
                       userType == 'courier' &&
                       notif['notification_type'] == 'pickup';
+
                   return GestureDetector(
-                    onTap:
-                        isCourierOrder
-                            ? () {
-                              final orderId = notif['order_id'];
-                              if (orderId != null) {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder:
-                                        (context) =>
-                                            DeliveryScreen(orderId: orderId),
-                                  ),
-                                );
-                              }
-                            }
-                            : null,
+                    onTap: () {
+                      final orderId = notif['order_id'];
+                      if (isCourierOrder) {
+                        if (orderId != null) {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder:
+                                  (context) => DeliveryScreen(orderId: orderId),
+                            ),
+                          );
+                        }
+                        return;
+                      }
+
+                      // For suppliers/buyers: navigate to Orders screen and highlight the specific order
+                      if (orderId != null) {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder:
+                                (context) =>
+                                    OrderScreen(initialOrderId: orderId),
+                          ),
+                        );
+                      }
+                    },
                     child: Container(
                       margin: EdgeInsets.symmetric(
                         horizontal: 16,

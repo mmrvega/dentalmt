@@ -12,6 +12,7 @@ from .views import (
     SupportTicketListCreateView, SupportTicketDetailView,
     AppSettingListCreateView, AppSettingDetailView,
     UserListView, # add this import
+    RegisterView,
     AddCardView,
     CourierPackageListCreateView, CourierPackageDetailView
     , SupplierInventoryListCreateView, SupplierInventoryDetailView
@@ -45,6 +46,7 @@ urlpatterns = [
     path('api/users/', UserListView.as_view(), name='user-list'), #hacking bug
     path('api/token/', jwt_views.TokenObtainPairView.as_view(), name='token_obtain_pair'),
     path('api/token/refresh/', jwt_views.TokenRefreshView.as_view(), name='token_refresh'),
+    path('api/register/', RegisterView.as_view(), name='register'),
     path('api/add-card/', AddCardView.as_view()),
     path('api/courier_package/', CourierPackageListCreateView.as_view()),
     path('api/courier_package/<int:pk>/', CourierPackageDetailView.as_view()),

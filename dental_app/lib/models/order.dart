@@ -14,6 +14,7 @@ class OrderModel {
   final bool isReordered;
   final int buyer;
   final List<int> items;
+  final int? supplier;
 
   OrderModel({
     required this.id,
@@ -25,6 +26,7 @@ class OrderModel {
     required this.isReordered,
     required this.buyer,
     required this.items,
+    required this.supplier,
   });
 
   factory OrderModel.fromJson(Map<String, dynamic> json) {
@@ -38,11 +40,23 @@ class OrderModel {
       isReordered: json['is_reordered'],
       buyer: json['buyer'],
       items: List<int>.from(json['items']),
+      supplier:
+          json.containsKey('supplier')
+              ? (json['supplier'] is int
+                  ? json['supplier'] as int
+                  : (json['supplier'] is Map
+                      ? json['supplier']['id'] as int?
+                      : null))
+              : null,
     );
   }
 }
 
 class OrderScreen extends StatefulWidget {
+  final int? initialOrderId;
+
+  OrderScreen({this.initialOrderId});
+
   @override
   _OrderScreenState createState() => _OrderScreenState();
 }
@@ -53,6 +67,13 @@ class _OrderScreenState extends State<OrderScreen> {
   String? errorMsg;
   final ApiService apiService = ApiService();
   bool _isAdmin = false;
+  bool _isSupplier = false;
+  int? _supplierId;
+  Map<int, String> _productNames = {};
+  Map<int, String> _productImages = {};
+  // When true, the screen should show only the initialOrderId (if found)
+  bool _singleOrderMode = false;
+  String? _singleOrderTitle;
 
   @override
   void initState() {
@@ -82,6 +103,18 @@ class _OrderScreenState extends State<OrderScreen> {
         });
       }
     }
+    // also check if supplier via profile
+    try {
+      final profile = await apiService.getCurrentUser();
+      if (profile != null && profile['user_type'] == 'supplier') {
+        setState(() {
+          _isSupplier = true;
+          _supplierId = profile['supplier_profile'] ?? profile['user'];
+        });
+      }
+    } catch (e) {
+      // ignore
+    }
   }
 
   Future<void> fetchOrders() async {
@@ -94,8 +127,99 @@ class _OrderScreenState extends State<OrderScreen> {
       );
       if (response.statusCode == 200) {
         final List<dynamic> data = json.decode(response.body);
+        List<OrderModel> fetched =
+            data.map((e) => OrderModel.fromJson(e)).toList();
+
+        // if supplier, first try to filter by order.supplier (server-side)
+        if (_isSupplier && _supplierId != null) {
+          // If API included 'supplier' on orders, prefer server-side filtering
+          if (fetched.any((o) => o.supplier != null)) {
+            fetched = fetched.where((o) => o.supplier == _supplierId).toList();
+          } else {
+            // fallback: fetch supplier products and filter orders that contain supplier's products
+            try {
+              final prodResp = await http.get(
+                Uri.parse('${baseUrl}products/?supplier=${_supplierId}'),
+                headers: {'Authorization': 'Bearer $token'},
+              );
+              if (prodResp.statusCode == 200) {
+                final List<dynamic> prodData = json.decode(prodResp.body);
+                final supplierProductIds =
+                    prodData.map<int>((p) => p['id'] as int).toSet();
+                fetched =
+                    fetched
+                        .where(
+                          (o) => o.items.any(
+                            (it) => supplierProductIds.contains(it),
+                          ),
+                        )
+                        .toList();
+                // Also build product name cache for supplier products
+                try {
+                  for (var p in prodData) {
+                    final pid = p['id'] as int;
+                    final pname =
+                        p['name'] ?? p['product_name'] ?? p['title'] ?? '';
+                    _productNames[pid] = pname.toString();
+                  }
+                } catch (e) {
+                  // ignore
+                }
+              }
+            } catch (e) {
+              // ignore and show no orders
+              fetched = [];
+            }
+          }
+        }
+
+        // For any item ids not in our cache, fetch product details to get names
+        try {
+          final missingIds = <int>{};
+          for (var o in fetched) {
+            for (var id in o.items) {
+              if (!_productNames.containsKey(id)) missingIds.add(id);
+            }
+          }
+          for (var mid in missingIds) {
+            try {
+              final prodResp = await http.get(
+                Uri.parse('${baseUrl}products/$mid/'),
+                headers: {'Authorization': 'Bearer $token'},
+              );
+              if (prodResp.statusCode == 200) {
+                final pd = json.decode(prodResp.body);
+                _productNames[mid] =
+                    (pd['name'] ?? pd['product_name'] ?? '').toString();
+                // cache image if available
+                if (pd.containsKey('image') && pd['image'] != null) {
+                  _productImages[mid] = pd['image'].toString();
+                }
+              }
+            } catch (e) {
+              // ignore individual failures
+            }
+          }
+        } catch (e) {
+          // ignore
+        }
+
         setState(() {
-          orders = data.map((e) => OrderModel.fromJson(e)).toList();
+          // If opened with an initialOrderId (from a notification), prefer showing only that order
+          if (widget.initialOrderId != null) {
+            final matches =
+                fetched.where((o) => o.id == widget.initialOrderId).toList();
+            if (matches.isNotEmpty) {
+              orders = matches;
+              _singleOrderMode = true;
+              _singleOrderTitle = 'Order #${matches.first.invoiceNumber}';
+            } else {
+              // fallback to normal list if not found
+              orders = fetched;
+            }
+          } else {
+            orders = fetched;
+          }
           isLoading = false;
         });
       } else {
@@ -109,6 +233,100 @@ class _OrderScreenState extends State<OrderScreen> {
         errorMsg = 'Error: $e';
         isLoading = false;
       });
+    }
+  }
+
+  Future<void> _acceptOrder(int orderId) async {
+    final token = await _getToken();
+    final baseUrl = apiService.baseUrl;
+    try {
+      final resp = await http.patch(
+        Uri.parse('${baseUrl}orders/$orderId/'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+        body: json.encode({'status': 'pickingup'}),
+      );
+      if (resp.statusCode == 200) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Order accepted')));
+        await fetchOrders();
+      } else {
+        // Try to extract a helpful error message from the server response
+        String reason = resp.body;
+        try {
+          final Map<String, dynamic> jb = json.decode(resp.body);
+          if (jb.containsKey('detail')) {
+            reason = jb['detail'].toString();
+          } else if (jb.containsKey('message')) {
+            reason = jb['message'].toString();
+          } else {
+            // Join other string fields if present
+            reason = jb.values
+                .where((v) => v is String)
+                .map((v) => v.toString())
+                .join(' ');
+            if (reason.trim().isEmpty) reason = resp.body;
+          }
+        } catch (e) {
+          // Non-JSON response; keep raw body
+        }
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to accept order: $reason')),
+        );
+      }
+    } catch (e) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Request error')));
+    }
+  }
+
+  Future<void> _declineOrder(int orderId) async {
+    final token = await _getToken();
+    final baseUrl = apiService.baseUrl;
+    try {
+      final resp = await http.patch(
+        Uri.parse('${baseUrl}orders/$orderId/'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+        body: json.encode({'status': 'declined'}),
+      );
+      if (resp.statusCode == 200) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Order declined')));
+        await fetchOrders();
+      } else {
+        String reason = resp.body;
+        try {
+          final Map<String, dynamic> jb = json.decode(resp.body);
+          if (jb.containsKey('detail')) {
+            reason = jb['detail'].toString();
+          } else if (jb.containsKey('message')) {
+            reason = jb['message'].toString();
+          } else {
+            reason = jb.values
+                .where((v) => v is String)
+                .map((v) => v.toString())
+                .join(' ');
+            if (reason.trim().isEmpty) reason = resp.body;
+          }
+        } catch (e) {}
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to decline order: $reason')),
+        );
+      }
+    } catch (e) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Request error')));
     }
   }
 
@@ -148,9 +366,64 @@ class _OrderScreenState extends State<OrderScreen> {
         body: Center(child: Text(errorMsg!)),
       );
     }
+    if (_singleOrderMode) {
+      return Scaffold(
+        appBar: AppBar(title: Text(_singleOrderTitle ?? 'Order')),
+        body:
+            isLoading
+                ? Center(child: CircularProgressIndicator())
+                : orders.isEmpty
+                ? Center(child: Text('Order not found'))
+                : _buildOrderList(orders),
+      );
+    }
+
+    final preparing = orders.where((o) => o.status == 'preparing').toList();
     return Scaffold(
-      appBar: AppBar(title: Text('Orders')),
-      body: _buildOrderList(orders),
+      appBar: AppBar(title: Text('Preparing Orders')),
+      body:
+          isLoading
+              ? Center(child: CircularProgressIndicator())
+              : preparing.isEmpty
+              ? Center(child: Text('No preparing orders'))
+              : _buildOrderList(preparing),
+    );
+  }
+
+  void _showOrdersDialog(List<OrderModel> items, String title) {
+    showDialog(
+      context: context,
+      builder:
+          (context) => AlertDialog(
+            title: Text(title),
+            content: Container(
+              width: double.maxFinite,
+              child:
+                  items.isEmpty
+                      ? Text('No orders')
+                      : SizedBox(
+                        height: 400,
+                        child: ListView.builder(
+                          itemCount: items.length,
+                          itemBuilder: (context, idx) {
+                            final o = items[idx];
+                            return ListTile(
+                              title: Text('Order #${o.invoiceNumber}'),
+                              subtitle: Text(
+                                'Total: \$${o.totalPrice.toStringAsFixed(2)} • Status: ${o.status}',
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: Text('Close'),
+              ),
+            ],
+          ),
     );
   }
 
@@ -162,26 +435,92 @@ class _OrderScreenState extends State<OrderScreen> {
         return Card(
           margin: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: ListTile(
-            title: Text('Order #${order.invoiceNumber}'),
+            title: Text(
+              'Order ID: ${order.id} \n • Items: ${order.items.map((id) => _productNames.containsKey(id) ? _productNames[id] : id.toString()).join(', ')}',
+            ),
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                SizedBox(height: 8),
+                // Show product images inline (horizontal scroll)
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children:
+                        order.items.map<Widget>((pid) {
+                          final img =
+                              _productImages.containsKey(pid)
+                                  ? _productImages[pid]
+                                  : null;
+                          return Padding(
+                            padding: const EdgeInsets.only(right: 8.0),
+                            child:
+                                img != null && img.isNotEmpty
+                                    ? Image.network(
+                                      img,
+                                      width: 96,
+                                      height: 96,
+                                      fit: BoxFit.cover,
+                                      errorBuilder:
+                                          (c, e, s) => Container(
+                                            width: 56,
+                                            height: 56,
+                                            color: Colors.grey[200],
+                                            child: Icon(
+                                              Icons.broken_image,
+                                              size: 24,
+                                            ),
+                                          ),
+                                    )
+                                    : Container(
+                                      width: 56,
+                                      height: 56,
+                                      color: Colors.grey[200],
+                                      child: Icon(Icons.image, size: 24),
+                                    ),
+                          );
+                        }).toList(),
+                  ),
+                ),
                 Text('Total: \$${order.totalPrice.toStringAsFixed(2)}'),
                 Text('Status: ${order.status}'),
                 Text('Payment: ${order.paymentMethod}'),
                 Text('Created: ${order.createdAt}'),
-                Text('Items: ${order.items.join(', ')}'),
+                Text('Order #${order.invoiceNumber}'),
               ],
             ),
-            trailing:
-                _isAdmin
-                    ? IconButton(
-                      icon: Icon(Icons.delete, color: Colors.red),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (_isAdmin)
+                  IconButton(
+                    icon: Icon(Icons.delete, color: Colors.red),
+                    onPressed: () async {
+                      await _deleteOrder(order.id);
+                    },
+                  ),
+                if (_isSupplier) ...[
+                  // show Accept/Decline buttons for suppliers when order is not already picking up or declined
+                  if (order.status != 'pickingup' && order.status != 'declined')
+                    TextButton(
                       onPressed: () async {
-                        await _deleteOrder(order.id);
+                        await _acceptOrder(order.id);
                       },
-                    )
-                    : null,
+                      child: Text('Accept'),
+                    ),
+                  if (order.status != 'declined')
+                    TextButton(
+                      onPressed: () async {
+                        await _declineOrder(order.id);
+                      },
+                      child: Text(
+                        'Decline',
+                        style: TextStyle(color: Colors.red),
+                      ),
+                    ),
+                ],
+              ],
+            ),
           ),
         );
       },

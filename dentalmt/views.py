@@ -1,7 +1,7 @@
 from rest_framework import generics
 from rest_framework.decorators import action
 from rest_framework.response import Response
-from rest_framework.permissions import IsAdminUser, DjangoModelPermissions, IsAuthenticated, BasePermission
+from rest_framework.permissions import IsAdminUser, DjangoModelPermissions, IsAuthenticated, BasePermission, AllowAny
 from .models import *
 from .serializers import *
 from django.contrib.auth.models import User
@@ -97,6 +97,37 @@ class OrderListCreateView(generics.ListCreateAPIView): # this permossio wooooooo
         # Allow either buyer or courier (logical OR)
         return [IsBuyer() if IsBuyer().has_permission(self.request, self) else IsCourier()]
 
+    def get_queryset(self):
+        """Filter orders for suppliers so they only see their own orders.
+
+        - Admin: see all orders
+        - Supplier: see orders where Order.supplier == their SupplierProfile
+        - Others: fall back to default queryset (all) to preserve existing behaviour
+        """
+        user = getattr(self.request, 'user', None)
+        # Safety: if no user or unauthenticated, return empty
+        if user is None or not user.is_authenticated:
+            return Order.objects.none()
+
+        # Admin users see everything
+        if hasattr(user, 'profile') and user.profile.user_type == 'admin':
+            return Order.objects.all()
+
+        # Supplier users: map to SupplierProfile and filter orders by supplier
+        try:
+            supplier_profile = None
+            if hasattr(user, 'profile'):
+                supplier_profile = user.profile.supplier_profile
+            if not supplier_profile:
+                supplier_profile = SupplierProfile.objects.filter(user=user).first()
+            if supplier_profile:
+                return Order.objects.filter(supplier=supplier_profile)
+        except Exception:
+            pass
+
+        # Default: return all (keeps existing behaviour for buyers/couriers)
+        return Order.objects.all()
+
     def perform_create(self, serializer):
         # Check for reorder: if an order with same buyer and items exists, set is_reordered=True
         buyer = self.request.data.get('buyer')
@@ -114,14 +145,29 @@ class OrderListCreateView(generics.ListCreateAPIView): # this permossio wooooooo
         serializer.save(is_reordered=is_reordered)
         order = serializer.instance
 
-        # Automatically create a notification for the new order
-        Notification.objects.create(
-            user=order.buyer,  # The user who made the order
-            title=f"New Order from {order.buyer.username}",
-            message=f"You have a new order #{order.id} with {order.items.count()} items.",
-            notification_type='order',
-            order_id=order
-        )
+        # Automatically create a notification for the new order.
+        # If this order is a per-supplier order (order.supplier is set) notify the supplier user.
+        # Otherwise notify the buyer as before.
+        try:
+            recipient = None
+            if getattr(order, 'supplier', None):
+                # Notify supplier user
+                supplier_profile = order.supplier
+                if supplier_profile and supplier_profile.user:
+                    recipient = supplier_profile.user
+            if recipient is None:
+                recipient = order.buyer
+
+            Notification.objects.create(
+                user=recipient,
+                title=f"New Order #{order.id}",
+                message=f"You have a new order #{order.id} with {order.items.count()} items.",
+                notification_type='order',
+                order_id=order
+            )
+        except Exception:
+            # Do not raise from view on notification failure
+            pass
 
 class IsOrderCourierOrAdmin(BasePermission):
     def has_object_permission(self, request, view, obj):
@@ -135,6 +181,35 @@ class IsOrderCourierOrAdmin(BasePermission):
         except CourierPackage.DoesNotExist:
             return False
 
+
+class IsOrderCourierSupplierOrAdmin(BasePermission):
+    def has_object_permission(self, request, view, obj):
+        # Allow admin
+        user = request.user
+        if hasattr(user, 'profile') and user.profile.user_type == 'admin':
+            return True
+
+        # Allow courier assigned to this order's courier package
+        try:
+            courier_package = CourierPackage.objects.get(order=obj)
+            if courier_package.courier == user:
+                return True
+        except CourierPackage.DoesNotExist:
+            pass
+
+        # Allow supplier who owns this order (Order.supplier)
+        try:
+            if hasattr(user, 'profile') and user.profile.user_type == 'supplier':
+                supplier_profile = user.profile.supplier_profile
+                if not supplier_profile:
+                    supplier_profile = SupplierProfile.objects.filter(user=user).first()
+                if supplier_profile and obj.supplier == supplier_profile:
+                    return True
+        except Exception:
+            pass
+
+        return False
+
 class OrderDetailView(generics.RetrieveUpdateDestroyAPIView):
     queryset = Order.objects.all()
     serializer_class = OrderSerializer
@@ -142,8 +217,8 @@ class OrderDetailView(generics.RetrieveUpdateDestroyAPIView):
     def get_permissions(self):
         if self.request.method == 'GET':
             return [IsAuthenticated()]
-        # Only the assigned courier or admin can update/delete
-        return [IsOrderCourierOrAdmin()]
+        # Allow admin, assigned courier, or the supplier who owns the order to update/delete
+        return [IsOrderCourierSupplierOrAdmin()]
 
     @action(detail=False, methods=['get'])
     def history(self, request):
@@ -244,6 +319,19 @@ class UserListView(generics.RetrieveAPIView):
     def get_object(self):
         return self.request.user
 
+
+class RegisterView(APIView):
+    """Allow new buyers to register."""
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        serializer = RegistrationSerializer(data=request.data)
+        if serializer.is_valid():
+            user = serializer.save()
+            data = UserSerializer(user).data
+            return Response(data, status=status.HTTP_201_CREATED)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
 class AddCardView(generics.ListCreateAPIView):
     queryset = CreditCard.objects.all()
     serializer_class = CreditCardSerializer
@@ -280,7 +368,13 @@ class SupplierInventoryListCreateView(generics.ListCreateAPIView):
             return SupplierInventory.objects.all()
         # Map request.user to SupplierProfile
         try:
-            supplier_profile = self.request.user.profile.supplier_profile
+            supplier_profile = None
+            # Prefer the linked supplier_profile on the user's profile
+            if hasattr(self.request.user, 'profile'):
+                supplier_profile = self.request.user.profile.supplier_profile
+            # Fallback: find any SupplierProfile whose user is the current user
+            if not supplier_profile:
+                supplier_profile = SupplierProfile.objects.filter(user=self.request.user).first()
             if supplier_profile:
                 return SupplierInventory.objects.filter(supplier=supplier_profile)
         except Exception:
@@ -289,7 +383,11 @@ class SupplierInventoryListCreateView(generics.ListCreateAPIView):
 
     def perform_create(self, serializer):
         # Attach supplier automatically
-        supplier_profile = self.request.user.profile.supplier_profile
+        supplier_profile = None
+        if hasattr(self.request.user, 'profile'):
+            supplier_profile = self.request.user.profile.supplier_profile
+        if not supplier_profile:
+            supplier_profile = SupplierProfile.objects.filter(user=self.request.user).first()
         serializer.save(supplier=supplier_profile)
 
 

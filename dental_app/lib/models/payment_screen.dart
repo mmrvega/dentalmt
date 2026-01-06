@@ -208,56 +208,145 @@ class _PaymentScreenState extends State<PaymentScreen> {
       );
       if (cartResp.statusCode != 200) throw Exception('Failed to fetch cart');
       final cartList = json.decode(cartResp.body) as List;
-      // Just add what you find inside the cart (product ids, including duplicates)
-      final cartProductIds = cartList.map((e) => e['product']).toList();
-      final itemCount = cartProductIds.length;
+      // Group cart items by supplier so we create one order per supplier
+      final Map<dynamic, List<dynamic>> supplierMap = {};
+      final Map<int, dynamic> productCache = {};
 
-      // Generate invoice number (simple random for demo)
-      final invoiceNumber = 'INV${DateTime.now().millisecondsSinceEpoch}';
-
-      final orderBody = {
-        'buyer': buyerId,
-        'items': cartProductIds, // direct list from cart, including duplicates
-        'total_price': totalWithDelivery.toStringAsFixed(2),
-        'subtotal': widget.totalPrice.toStringAsFixed(2),
-        'delivery_fee': _deliveryAmount.toStringAsFixed(2),
-        'payment_method': _paymentMethod,
-        'status': 'preparing',
-        'invoice_number': invoiceNumber,
-        'delivery_time': _deliveryTime.toIso8601String(),
-        'geolocation': '${_location.latitude},${_location.longitude}',
-      };
-
-      final response = await http.post(
-        Uri.parse('${baseUrl}orders/'),
-        headers: {
-          'Authorization': 'Bearer $token',
-          'Content-Type': 'application/json',
-        },
-        body: json.encode(orderBody),
-      );
-      if (response.statusCode == 201 || response.statusCode == 200) {
-        // Remove cart content after order is completed
-        for (var cart in cartList) {
-          final cartId = cart['id'];
-          await http.delete(
-            Uri.parse('${baseUrl}cart/$cartId/'),
+      for (var cart in cartList) {
+        final prodId = cart['product'];
+        dynamic prodData = productCache[prodId];
+        if (prodData == null) {
+          final prodResp = await http.get(
+            Uri.parse('${baseUrl}products/$prodId/'),
             headers: {'Authorization': 'Bearer $token'},
           );
+          if (prodResp.statusCode == 200) {
+            prodData = json.decode(prodResp.body);
+            productCache[prodId] = prodData;
+          } else {
+            // fallback grouping by unknown supplier
+            prodData = null;
+          }
         }
+
+        dynamic supplierId;
+        if (prodData != null) {
+          if (prodData.containsKey('supplier')) {
+            final s = prodData['supplier'];
+            if (s is int)
+              supplierId = s;
+            else if (s is Map && s.containsKey('id'))
+              supplierId = s['id'];
+            else
+              supplierId = s;
+          } else if (prodData.containsKey('supplier_profile')) {
+            final s = prodData['supplier_profile'];
+            if (s is int)
+              supplierId = s;
+            else if (s is Map && s.containsKey('id'))
+              supplierId = s['id'];
+            else
+              supplierId = s;
+          }
+        }
+        supplierId ??= 'unknown';
+        supplierMap.putIfAbsent(supplierId, () => []).add({
+          'cart': cart,
+          'product': prodData,
+        });
+      }
+
+      final supplierCount = supplierMap.keys.length;
+      int successCount = 0;
+
+      for (var entry in supplierMap.entries) {
+        final sId = entry.key;
+        final itemsForSupplier = entry.value;
+
+        // compute subtotal for this supplier
+        double subtotal = 0.0;
+        List<int> itemsPayload = [];
+        for (var pair in itemsForSupplier) {
+          final cart = pair['cart'];
+          final prod = pair['product'];
+          final qty = cart['quantity'] ?? 1;
+          final pid = cart['product'];
+          // add product id qty times (backend currently expects flat list)
+          for (int i = 0; i < qty; i++) itemsPayload.add(pid);
+          if (prod != null && prod.containsKey('price')) {
+            subtotal +=
+                (double.tryParse(prod['price'].toString()) ?? 0.0) * qty;
+          }
+        }
+
+        final deliveryPerSupplier =
+            supplierCount > 0
+                ? (_deliveryAmount / supplierCount)
+                : _deliveryAmount;
+        final totalForSupplier = subtotal + deliveryPerSupplier;
+
+        final invoiceNumber =
+            'INV${DateTime.now().millisecondsSinceEpoch}_${sId.toString()}';
+
+        final orderBody = {
+          'buyer': buyerId,
+          'items': itemsPayload,
+          'total_price': totalForSupplier.toStringAsFixed(2),
+          'subtotal': subtotal.toStringAsFixed(2),
+          'delivery_fee': deliveryPerSupplier.toStringAsFixed(2),
+          'payment_method': _paymentMethod,
+          'status': 'preparing',
+          'invoice_number': invoiceNumber,
+          'delivery_time': _deliveryTime.toIso8601String(),
+          'geolocation': '${_location.latitude},${_location.longitude}',
+        };
+        // include supplier if known and integer
+        if (sId != 'unknown' && sId != null) {
+          orderBody['supplier'] = sId;
+        }
+
+        final response = await http.post(
+          Uri.parse('${baseUrl}orders/'),
+          headers: {
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+          },
+          body: json.encode(orderBody),
+        );
+
+        if (response.statusCode == 201 || response.statusCode == 200) {
+          successCount += 1;
+          // delete only the cart items that belonged to this supplier
+          for (var pair in itemsForSupplier) {
+            final cart = pair['cart'];
+            final cartId = cart['id'];
+            try {
+              await http.delete(
+                Uri.parse('${baseUrl}cart/$cartId/'),
+                headers: {'Authorization': 'Bearer $token'},
+              );
+            } catch (e) {
+              // ignore individual deletion errors
+            }
+          }
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Order failed for supplier $sId: ${response.body}'),
+            ),
+          );
+        }
+      }
+
+      if (successCount > 0) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(const SnackBar(content: Text('Order completed!')));
-        // Refresh page by navigating to CartScreen
+        ).showSnackBar(const SnackBar(content: Text('Order(s) completed!')));
         Navigator.pop(context);
         Navigator.pop(context);
         Navigator.push(
           context,
           MaterialPageRoute(builder: (context) => CartScreen()),
-        );
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Order failed: ${response.body}')),
         );
       }
     } catch (e) {

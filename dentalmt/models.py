@@ -2,6 +2,7 @@ from django.db import models
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.utils import timezone
+from decimal import Decimal
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 from django.db.models.signals import m2m_changed
@@ -38,6 +39,12 @@ class Product(models.Model):
     name = models.CharField(max_length=255)
     image = models.ImageField(upload_to='products/')
     price = models.DecimalField(max_digits=10, decimal_places=2)
+    # Percentage to increase the base `price` (default 5%)
+    price_percentage = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal('5.00'))
+    # Amount added to the base price according to `price_percentage`
+    added_amount = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
+    # Final price = price + added_amount
+    extra_price = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
     brand = models.CharField(max_length=100)
     expiration_date =models.CharField(max_length=100,blank=True, null=True)
     delivery_time = models.CharField(max_length=100,  default=timezone.now)
@@ -46,7 +53,21 @@ class Product(models.Model):
     quantity = models.PositiveIntegerField(default=0)
     # Total number of items bought from this product
     bought_items = models.PositiveIntegerField(default=0)
-
+    
+    def save(self, *args, **kwargs):
+        try:
+            pct = Decimal(self.price_percentage or Decimal('0'))
+            base = Decimal(self.price or Decimal('0'))
+            added = (base * pct) / Decimal('100')
+            # round to 2 decimal places
+            added = added.quantize(Decimal('0.01'))
+            self.added_amount = added
+            self.extra_price = (base + added).quantize(Decimal('0.01'))
+        except Exception:
+            # Fall back to zeros on error
+            self.added_amount = Decimal('0.00')
+            self.extra_price = Decimal('0.00')
+        super().save(*args, **kwargs)
     def __str__(self):
         return self.name
 

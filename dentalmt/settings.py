@@ -12,16 +12,29 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 
 from pathlib import Path
 # Add your Elastic Beanstalk URL to ALLOWED_HOSTS
-ALLOWED_HOSTS = ['dentallink.eu-north-1.elasticbeanstalk.com', 'localhost', '*']
+ALLOWED_HOSTS = ['ec2-13-48-55-214.eu-north-1.compute.amazonaws.com', 'localhost', '*','v3ga0.ddns.net']
+CORS_ALLOWED_ORIGINS = [
+    "https://v3ga0.ddns.net",
+]
+CSRF_TRUSTED_ORIGINS = [
+    "https://v3ga0.ddns.net",
+    "https://v3ga0.ddns.net:8000", # If you are still testing on port 8000
+]
+
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
+# Ensure cookies and sessions are only sent over HTTPS
+SESSION_COOKIE_SECURE = True
+CSRF_COOKIE_SECURE = True
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 # 2 days = 60 sec * 60 min * 24 hours * 2 days = 172800 seconds
 SESSION_COOKIE_AGE = 60 * 60 * 24 * 2  # 2 days in seconds
 
-# Make sure the session doesn’t expire when browser closes
+# Make sure the session doesnâ€™t expire when browser closes
 SESSION_EXPIRE_AT_BROWSER_CLOSE = False
-
+SECURE_REFERRER_POLICY = "no-referrer-when-downgrade"
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
@@ -31,7 +44,6 @@ SECRET_KEY = 'django-insecure-7k^-^n^ut#gs2fz12u*%zvv6ez+x2==k#(qz=6##(k4ebn1izq
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
-
 #ALLOWED_HOSTS = ['192.168.9.170','127.0.0.1','192.168.4.100','192.168.0.109' , '192.168.0.110']
 
 
@@ -47,9 +59,11 @@ INSTALLED_APPS = [
     'rest_framework',
     'dentalmt',
     'rest_framework_simplejwt',
+    'corsheaders',
 ]
-
+CORS_ALLOW_ALL_ORIGINS = True
 MIDDLEWARE = [
+    'corsheaders.middleware.CorsMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -57,6 +71,7 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',
 ]
 
 ROOT_URLCONF = 'dentalmt.urls'

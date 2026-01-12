@@ -1,8 +1,9 @@
+import 'package:dental_app/i18n.dart';
 import 'package:flutter/material.dart';
 import 'api_service.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
-import 'dart:io';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:intl/intl.dart';
 
 class AddProductScreen extends StatefulWidget {
@@ -29,7 +30,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
   String? pickupDateTime; // New field
   String? expirationDate;
   String? imagePath;
-  File? imageFile;
+  XFile? imageXFile;
   String quantity = '';
   bool isLoading = false;
   String? errorMsg;
@@ -40,7 +41,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
     if (pickedFile != null) {
       setState(() {
         imagePath = pickedFile.path;
-        imageFile = File(pickedFile.path);
+        imageXFile = pickedFile;
       });
     }
   }
@@ -134,10 +135,21 @@ class _AddProductScreenState extends State<AddProductScreen> {
       }
       // Always send a supplier id, fallback to 1 if null (for admin)
       request.fields['supplier'] = (widget.supplierId ?? 1).toString();
-      if (imageFile != null) {
-        request.files.add(
-          await http.MultipartFile.fromPath('image', imageFile!.path),
-        );
+      if (imageXFile != null) {
+        if (kIsWeb) {
+          final bytes = await imageXFile!.readAsBytes();
+          request.files.add(
+            http.MultipartFile.fromBytes(
+              'image',
+              bytes,
+              filename: imageXFile!.name,
+            ),
+          );
+        } else {
+          request.files.add(
+            await http.MultipartFile.fromPath('image', imageXFile!.path),
+          );
+        }
       }
       final streamedResponse = await request.send();
       final response = await http.Response.fromStream(streamedResponse);
@@ -164,7 +176,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          'Add Product',
+          I18n.t('Add_Product'),
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
         backgroundColor: Theme.of(context).primaryColor,
@@ -197,7 +209,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                     ),
                   TextFormField(
                     decoration: InputDecoration(
-                      labelText: 'Product Name',
+                      labelText: I18n.t('Product_Name'),
                       prefixIcon: Icon(Icons.shopping_bag),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
@@ -208,14 +220,14 @@ class _AddProductScreenState extends State<AddProductScreen> {
                     validator:
                         (v) =>
                             v == null || v.isEmpty
-                                ? 'Enter product name'
+                                ? I18n.t('Enter_product_name')
                                 : null,
                     onSaved: (v) => name = v ?? '',
                   ),
                   SizedBox(height: 16),
                   TextFormField(
                     decoration: InputDecoration(
-                      labelText: 'Brand',
+                      labelText: I18n.t('Brand'),
                       prefixIcon: Icon(Icons.branding_watermark),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
@@ -224,13 +236,13 @@ class _AddProductScreenState extends State<AddProductScreen> {
                       fillColor: Colors.grey[100],
                     ),
                     validator:
-                        (v) => v == null || v.isEmpty ? 'Enter brand' : null,
+                        (v) => v == null || v.isEmpty ? I18n.t('Enter_brand') : null,
                     onSaved: (v) => brand = v ?? '',
                   ),
                   SizedBox(height: 16),
                   TextFormField(
                     decoration: InputDecoration(
-                      labelText: 'Price (IQD)',
+                      labelText: I18n.t('Price') + ' (IQD)',
                       prefixIcon: Icon(Icons.attach_money),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
@@ -240,13 +252,13 @@ class _AddProductScreenState extends State<AddProductScreen> {
                     ),
                     keyboardType: TextInputType.number,
                     validator:
-                        (v) => v == null || v.isEmpty ? 'Enter price' : null,
+                        (v) => v == null || v.isEmpty ? I18n.t('Enter_price') : null,
                     onSaved: (v) => price = v ?? '',
                   ),
                   SizedBox(height: 16),
                   TextFormField(
                     decoration: InputDecoration(
-                      labelText: 'Quantity',
+                      labelText: I18n.t('Quantity'),
                       prefixIcon: Icon(Icons.storage),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
@@ -256,9 +268,9 @@ class _AddProductScreenState extends State<AddProductScreen> {
                     ),
                     keyboardType: TextInputType.number,
                     validator: (v) {
-                      if (v == null || v.isEmpty) return 'Enter quantity';
+                      if (v == null || v.isEmpty) return I18n.t('Enter_quantity');
                       final n = int.tryParse(v);
-                      if (n == null || n < 0) return 'Enter a valid quantity';
+                      if (n == null || n < 0) return I18n.t('Enter_valid_quantity');
                       return null;
                     },
                     onSaved: (v) => quantity = v ?? '',
@@ -271,7 +283,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                     tileColor: Colors.grey[100],
                     title: Text(
                       formattedExpirationDate == null
-                          ? 'Select expiration date'
+                          ? I18n.t('Select_expiration_date')
                           : 'Expires: ${formattedExpirationDate}',
                       style: TextStyle(fontWeight: FontWeight.w500),
                     ),
@@ -291,8 +303,8 @@ class _AddProductScreenState extends State<AddProductScreen> {
                     tileColor: Colors.grey[100],
                     title: Text(
                       imagePath == null
-                          ? 'No image selected'
-                          : 'Image: $imagePath',
+                          ? I18n.t('No_image_selected')
+                          : I18n.t('Image') + ': $imagePath',
                       style: TextStyle(fontWeight: FontWeight.w500),
                     ),
                     trailing: IconButton(
@@ -318,7 +330,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                         isLoading
                             ? CircularProgressIndicator(color: Colors.white)
                             : Text(
-                              'Add Product',
+                              I18n.t('Add_product'),
                               style: TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 18,

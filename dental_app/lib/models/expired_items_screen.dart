@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'product.dart';
 import 'edit_product_screen.dart';
 import 'api_service.dart';
-
+import '../i18n.dart';
 class ExpiredItemsScreen extends StatefulWidget {
   final List<dynamic> products; // raw product maps
 
@@ -60,13 +60,15 @@ class _ExpiredItemsScreenState extends State<ExpiredItemsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text('Expired items')),
+return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+      appBar: AppBar(title: Text(I18n.t('Expired_items'))),
       body:
           isLoading
               ? Center(child: CircularProgressIndicator())
               : products.isEmpty
-              ? Center(child: Text('No expired products'))
+              ? Center(child: Text(I18n.t('No_products_found')))
               : ListView.builder(
                 itemCount: products.length,
                 itemBuilder: (context, idx) {
@@ -96,7 +98,7 @@ class _ExpiredItemsScreenState extends State<ExpiredItemsScreen> {
                               ),
                       title: Text(name.toString()),
                       subtitle: Text(
-                        'Qty: $qty${exp != null && exp.toString().isNotEmpty ? ' • Expires: $exp' : ''}',
+                        '${I18n.t('quantity')}: $qty${exp != null && exp.toString().isNotEmpty ? ' • ${I18n.t('expires')}: $exp' : ''}',
                       ),
                       trailing: IconButton(
                         icon: Icon(Icons.edit),
@@ -106,6 +108,7 @@ class _ExpiredItemsScreenState extends State<ExpiredItemsScreen> {
                   );
                 },
               ),
-    );
+    ),
+);
   }
 }

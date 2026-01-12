@@ -167,13 +167,13 @@ class _HomeScreenState extends State<HomeScreen> {
         setState(() {
           user = loadedUser;
           profile = loadedProfile;
-          errorMsg = user == null ? 'User not found or token invalid.' : null;
+          errorMsg = user == null ? 'المستخدم غير موجود أو رمز الوصول غير صحيح.' : null;
         });
       }
     } catch (e) {
       if (mounted) {
         setState(() {
-          errorMsg = 'Error: $e';
+          errorMsg = 'خطأ: $e';
         });
       }
     }
@@ -241,7 +241,7 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               IconButton(
                 icon: Icon(Icons.notifications),
-                tooltip: 'Notifications',
+                tooltip: 'الإشعارات',
                 onPressed: () {
                   Navigator.push(
                     context,
@@ -300,7 +300,7 @@ class _HomeScreenState extends State<HomeScreen> {
           IconButton(
             icon: const Icon(Icons.logout),
             onPressed: () => _logout(context),
-            tooltip: 'Logout',
+            tooltip: 'تسجيل خروج',
           ),
         ],
       ),
@@ -314,11 +314,49 @@ class _HomeScreenState extends State<HomeScreen> {
           children: () {
             final List<Widget> menuItems = [];
             final String? userType = profile?.userType;
+             // Buyer: View Products, Support
+            if (userType == 'buyer' || userType == 'customer') {
+              menuItems.add(
+                _buildMenuButton(
+                  context,
+                  'المنتجات',
+                  Icons.shopping_bag,
+                  () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (context) => ProductScreen()),
+                    );
+                  },
+                ),
+              );
+              menuItems.add(
+                _buildMenuButton(context, 'المساعدة', Icons.support_agent, () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (context) => SupportScreen()),
+                  );
+                }),
+              );
+              return menuItems;
+            }
 
             // Supplier: Inventory, View Orders, View Products, Support
             if (userType == 'supplier') {
               menuItems.add(
-                _buildMenuButton(context, 'Inventory', Icons.inventory, () {
+                _buildMenuButton(
+                  context,
+                  'المنتجات',
+                  Icons.shopping_bag,
+                  () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (context) => ProductScreen()),
+                    );
+                  },
+                ),
+              );
+              menuItems.add(
+                _buildMenuButton(context, 'المخزن', Icons.inventory, () {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
@@ -328,28 +366,16 @@ class _HomeScreenState extends State<HomeScreen> {
                 }),
               );
               menuItems.add(
-                _buildMenuButton(context, 'View Orders', Icons.receipt, () {
+                _buildMenuButton(context, 'عرض الطلبات', Icons.receipt, () {
                   Navigator.push(
                     context,
                     MaterialPageRoute(builder: (context) => OrderScreen()),
                   );
                 }),
               );
+              
               menuItems.add(
-                _buildMenuButton(
-                  context,
-                  'View Products',
-                  Icons.shopping_bag,
-                  () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (context) => ProductScreen()),
-                    );
-                  },
-                ),
-              );
-              menuItems.add(
-                _buildMenuButton(context, 'Support', Icons.support_agent, () {
+                _buildMenuButton(context, 'المساعدة', Icons.support_agent, () {
                   Navigator.push(
                     context,
                     MaterialPageRoute(builder: (context) => SupportScreen()),
@@ -359,36 +385,12 @@ class _HomeScreenState extends State<HomeScreen> {
               return menuItems;
             }
 
-            // Buyer: View Products, Support
-            if (userType == 'buyer' || userType == 'customer') {
-              menuItems.add(
-                _buildMenuButton(
-                  context,
-                  'View Products',
-                  Icons.shopping_bag,
-                  () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (context) => ProductScreen()),
-                    );
-                  },
-                ),
-              );
-              menuItems.add(
-                _buildMenuButton(context, 'Support', Icons.support_agent, () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (context) => SupportScreen()),
-                  );
-                }),
-              );
-              return menuItems;
-            }
+           
 
             // Courier: Delivery, Support
             if (userType == 'courier') {
               menuItems.add(
-                _buildMenuButton(context, 'Delivery', Icons.local_shipping, () {
+                _buildMenuButton(context, 'طلبات التوصيل', Icons.local_shipping, () {
                   Navigator.push(
                     context,
                     MaterialPageRoute(builder: (context) => DeliveryScreen()),
@@ -396,7 +398,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 }),
               );
               menuItems.add(
-                _buildMenuButton(context, 'Support', Icons.support_agent, () {
+                _buildMenuButton(context, 'المساعدة', Icons.support_agent, () {
                   Navigator.push(
                     context,
                     MaterialPageRoute(builder: (context) => SupportScreen()),
@@ -407,27 +409,7 @@ class _HomeScreenState extends State<HomeScreen> {
             }
 
             // Fallback while profile is loading or for unknown roles: show View Products and Support
-            menuItems.add(
-              _buildMenuButton(
-                context,
-                'View Products',
-                Icons.shopping_bag,
-                () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (context) => ProductScreen()),
-                  );
-                },
-              ),
-            );
-            menuItems.add(
-              _buildMenuButton(context, 'Support', Icons.support_agent, () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (context) => SupportScreen()),
-                );
-              }),
-            );
+            
             return menuItems;
           }(),
         ),

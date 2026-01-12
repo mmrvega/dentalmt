@@ -4,6 +4,7 @@ import 'api_service.dart'; // Import your ApiService file
 import 'home_screen.dart'; // Import your Home Screen (or wherever you want to navigate after login)
 import 'package:flutter/services.dart'; // <-- Add this import
 import 'dart:ui'; // For BackdropFilter
+import '../i18n.dart';
 
 class LoginScreen extends StatefulWidget {
   @override
@@ -57,7 +58,7 @@ class _LoginScreenState extends State<LoginScreen> {
       // Handle login error (e.g. show an alert)
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Login failed')));
+      ).showSnackBar(SnackBar(content: Text('فشل تسجيل الدخول')));
     }
   }
 
@@ -71,31 +72,31 @@ class _LoginScreenState extends State<LoginScreen> {
       context: context,
       builder: (context) {
         return AlertDialog(
-          title: Text('Register as Buyer'),
+          title: Text(I18n.t('register_as_buyer')),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 TextField(
                   controller: regUsername,
-                  decoration: InputDecoration(labelText: 'Username'),
+                  decoration: InputDecoration(labelText: I18n.t('username')),
                 ),
                 SizedBox(height: 8),
                 TextField(
                   controller: regEmail,
-                  decoration: InputDecoration(labelText: 'Email'),
+                  decoration: InputDecoration(labelText: 'البريد الإلكتروني'),
                 ),
                 SizedBox(height: 8),
                 TextField(
                   controller: regPassword,
                   obscureText: true,
-                  decoration: InputDecoration(labelText: 'Password'),
+                  decoration: InputDecoration(labelText: I18n.t('password')),
                 ),
                 SizedBox(height: 8),
                 TextField(
                   controller: regConfirm,
                   obscureText: true,
-                  decoration: InputDecoration(labelText: 'Confirm Password'),
+                  decoration: InputDecoration(labelText: 'تأكيد كلمة المرور'),
                 ),
               ],
             ),
@@ -103,7 +104,7 @@ class _LoginScreenState extends State<LoginScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: Text('Cancel'),
+              child: Text(I18n.t('Cancel')),
             ),
             ElevatedButton(
               onPressed: () async {
@@ -114,13 +115,13 @@ class _LoginScreenState extends State<LoginScreen> {
 
                 if (username.isEmpty || email.isEmpty || password.isEmpty) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Please fill all fields')),
+                    SnackBar(content: Text(I18n.t('please_fill_all_fields'))),
                   );
                   return;
                 }
                 if (password != confirm) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Passwords do not match')),
+                    SnackBar(content: Text(I18n.t('passwords_do_not_match'))),
                   );
                   return;
                 }
@@ -134,7 +135,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   Navigator.pop(context);
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
-                      content: Text('Registered successfully. Logging in...'),
+                      content: Text(I18n.t('registered_success')),
                     ),
                   );
                   // Auto-login after successful registration
@@ -149,12 +150,12 @@ class _LoginScreenState extends State<LoginScreen> {
                   Navigator.pop(context);
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
-                      content: Text('Registration failed: ${e.toString()}'),
+                      content: Text('${I18n.t('registration_failed')}${e.toString()}'),
                     ),
                   );
                 }
               },
-              child: Text('Register'),
+              child: Text(I18n.t('register_as_buyer')),
             ),
           ],
         );
@@ -206,7 +207,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       TextField(
                         controller: usernameController,
                         decoration: InputDecoration(
-                          labelText: 'Username',
+                          labelText: I18n.t('username'),
                           filled: true,
                           fillColor:
                               Colors
@@ -221,7 +222,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         controller: passwordController,
                         obscureText: true,
                         decoration: InputDecoration(
-                          labelText: 'Password',
+                          labelText: I18n.t('password'),
                           filled: true,
                           fillColor:
                               Colors
@@ -240,12 +241,12 @@ class _LoginScreenState extends State<LoginScreen> {
                             borderRadius: BorderRadius.circular(12),
                           ),
                         ),
-                        child: Text('Login'),
+                        child: Text(I18n.t('login')),
                       ),
                       SizedBox(height: 8),
                       TextButton(
                         onPressed: _showRegisterDialog,
-                        child: Text('Register as Buyer'),
+                        child: Text(I18n.t('register_as_buyer')),
                       ),
                     ],
                   ),

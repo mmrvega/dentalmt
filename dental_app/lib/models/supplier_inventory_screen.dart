@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:dental_app/i18n.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -6,7 +7,7 @@ import 'api_service.dart';
 import 'out_of_stock_screen.dart';
 import 'expired_items_screen.dart';
 import 'bought_items_screen.dart';
-
+import '../i18n.dart';
 //bought items , expiration , sold items , remaining items
 class SupplierInventoryScreen extends StatefulWidget {
   const SupplierInventoryScreen({super.key});
@@ -151,13 +152,15 @@ class _SupplierInventoryScreenState extends State<SupplierInventoryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text('My Products')),
+return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+      appBar: AppBar(title: Text(I18n.t('My_Products'))),
       body:
           isProductsLoading
               ? Center(child: CircularProgressIndicator())
               : myProducts.isEmpty
-              ? Center(child: Text('No products found.'))
+              ? Center(child: Text(I18n.t('No_products_found')))
               : RefreshIndicator(
                 onRefresh: _fetchMyProducts,
                 child: Column(
@@ -196,7 +199,7 @@ class _SupplierInventoryScreenState extends State<SupplierInventoryScreen> {
                                         CrossAxisAlignment.center,
                                     children: [
                                       Text(
-                                        'Out of stock',
+                                        I18n.t('Out_of_stock'),
                                         style: TextStyle(
                                           fontWeight: FontWeight.bold,
                                         ),
@@ -254,7 +257,7 @@ class _SupplierInventoryScreenState extends State<SupplierInventoryScreen> {
                                         CrossAxisAlignment.center,
                                     children: [
                                       Text(
-                                        'Expired items',
+                                        I18n.t('Expired_items'),
                                         style: TextStyle(
                                           fontWeight: FontWeight.bold,
                                         ),
@@ -325,7 +328,7 @@ class _SupplierInventoryScreenState extends State<SupplierInventoryScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'Bought items',
+                                      I18n.t('Bought_items'),
                                       style: TextStyle(
                                         fontWeight: FontWeight.bold,
                                       ),
@@ -356,7 +359,8 @@ class _SupplierInventoryScreenState extends State<SupplierInventoryScreen> {
                   ],
                 ),
               ),
-    );
+    ),
+);
   }
 
   // Note: filtered dialogs were replaced by full-screen views for out-of-stock/expired items.

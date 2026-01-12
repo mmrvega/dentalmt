@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'api_service.dart';
+import '../i18n.dart';
 
 class OrderModel {
   final int id;
@@ -212,7 +213,7 @@ class _OrderScreenState extends State<OrderScreen> {
             if (matches.isNotEmpty) {
               orders = matches;
               _singleOrderMode = true;
-              _singleOrderTitle = 'Order #${matches.first.invoiceNumber}';
+              _singleOrderTitle = '${I18n.t('Order')} #${matches.first.invoiceNumber}';
             } else {
               // fallback to normal list if not found
               orders = fetched;
@@ -251,7 +252,7 @@ class _OrderScreenState extends State<OrderScreen> {
       if (resp.statusCode == 200) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('Order accepted')));
+        ).showSnackBar(SnackBar(content: Text(I18n.t('Order_accepted'))));
         await fetchOrders();
       } else {
         // Try to extract a helpful error message from the server response
@@ -275,13 +276,13 @@ class _OrderScreenState extends State<OrderScreen> {
         }
 
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to accept order: $reason')),
+          SnackBar(content: Text('${I18n.t('Failed_to_accept_order')}: $reason')),
         );
       }
     } catch (e) {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Request error')));
+      ).showSnackBar(SnackBar(content: Text(I18n.t('Request_error'))));
     }
   }
 
@@ -300,7 +301,7 @@ class _OrderScreenState extends State<OrderScreen> {
       if (resp.statusCode == 200) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('Order declined')));
+        ).showSnackBar(SnackBar(content: Text(I18n.t('Order_declined'))));
         await fetchOrders();
       } else {
         String reason = resp.body;
@@ -320,13 +321,13 @@ class _OrderScreenState extends State<OrderScreen> {
         } catch (e) {}
 
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to decline order: $reason')),
+          SnackBar(content: Text('${I18n.t('Failed_to_decline_order')}: $reason')),
         );
       }
     } catch (e) {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Request error')));
+      ).showSnackBar(SnackBar(content: Text(I18n.t('Request_error'))));
     }
   }
 
@@ -341,52 +342,62 @@ class _OrderScreenState extends State<OrderScreen> {
     if (response.statusCode == 204 || response.statusCode == 200) {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Order deleted')));
+      ).showSnackBar(SnackBar(content: Text(I18n.t('Order_deleted'))));
       setState(() {
         // Refresh orders list after deletion
       });
     } else {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Failed to delete order')));
+      ).showSnackBar(SnackBar(content: Text(I18n.t('Failed_to_delete_order'))));
     }
   }
 
   @override
   Widget build(BuildContext context) {
     if (isLoading) {
-      return Scaffold(
-        appBar: AppBar(title: Text('Orders')),
-        body: Center(child: CircularProgressIndicator()),
+      return Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(
+          appBar: AppBar(title: Text(I18n.t('Orders'))),
+          body: Center(child: CircularProgressIndicator()),
+        ),
       );
     }
     if (errorMsg != null) {
-      return Scaffold(
-        appBar: AppBar(title: Text('Orders')),
-        body: Center(child: Text(errorMsg!)),
+      return Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(
+          appBar: AppBar(title: Text(I18n.t('Orders'))),
+          body: Center(child: Text(errorMsg!)),
+        ),
       );
     }
     if (_singleOrderMode) {
-      return Scaffold(
-        appBar: AppBar(title: Text(_singleOrderTitle ?? 'Order')),
-        body:
-            isLoading
-                ? Center(child: CircularProgressIndicator())
-                : orders.isEmpty
-                ? Center(child: Text('Order not found'))
-                : _buildOrderList(orders),
+      return Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(
+          appBar: AppBar(title: Text(_singleOrderTitle ?? I18n.t('Order'))),
+          body: isLoading
+              ? Center(child: CircularProgressIndicator())
+              : orders.isEmpty
+                  ? Center(child: Text(I18n.t('Order_not_found')))
+                  : _buildOrderList(orders),
+        ),
       );
     }
 
     final preparing = orders.where((o) => o.status == 'preparing').toList();
-    return Scaffold(
-      appBar: AppBar(title: Text('Preparing Orders')),
-      body:
-          isLoading
-              ? Center(child: CircularProgressIndicator())
-              : preparing.isEmpty
-              ? Center(child: Text('No preparing orders'))
-              : _buildOrderList(preparing),
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(title: Text(I18n.t('Preparing_Orders'))),
+        body: isLoading
+            ? Center(child: CircularProgressIndicator())
+            : preparing.isEmpty
+                ? Center(child: Text(I18n.t('No_preparing_orders')))
+                : _buildOrderList(preparing),
+      ),
     );
   }
 
@@ -400,7 +411,7 @@ class _OrderScreenState extends State<OrderScreen> {
               width: double.maxFinite,
               child:
                   items.isEmpty
-                      ? Text('No orders')
+                      ? Text(I18n.t('No_orders'))
                       : SizedBox(
                         height: 400,
                         child: ListView.builder(
@@ -408,9 +419,9 @@ class _OrderScreenState extends State<OrderScreen> {
                           itemBuilder: (context, idx) {
                             final o = items[idx];
                             return ListTile(
-                              title: Text('Order #${o.invoiceNumber}'),
+                              title: Text('${I18n.t('Order')} #${o.invoiceNumber}'),
                               subtitle: Text(
-                                'Total: \$${o.totalPrice.toStringAsFixed(2)} • Status: ${o.status}',
+                                '${I18n.t('Total')}: \$${o.totalPrice.toStringAsFixed(2)} • ${I18n.t('Status')}: ${o.status}',
                               ),
                             );
                           },
@@ -420,7 +431,7 @@ class _OrderScreenState extends State<OrderScreen> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(context).pop(),
-                child: Text('Close'),
+                child: Text(I18n.t('Close')),
               ),
             ],
           ),
@@ -436,7 +447,7 @@ class _OrderScreenState extends State<OrderScreen> {
           margin: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: ListTile(
             title: Text(
-              'Order ID: ${order.id} \n • Items: ${order.items.map((id) => _productNames.containsKey(id) ? _productNames[id] : id.toString()).join(', ')}',
+              '${I18n.t('Order')} ID: ${order.id} \n • ${I18n.t('Items')}: ${order.items.map((id) => _productNames.containsKey(id) ? _productNames[id] : id.toString()).join(', ')}',
             ),
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -482,11 +493,11 @@ class _OrderScreenState extends State<OrderScreen> {
                         }).toList(),
                   ),
                 ),
-                Text('Total: \$${order.totalPrice.toStringAsFixed(2)}'),
-                Text('Status: ${order.status}'),
-                Text('Payment: ${order.paymentMethod}'),
-                Text('Created: ${order.createdAt}'),
-                Text('Order #${order.invoiceNumber}'),
+                Text('${I18n.t('Total')}: \$${order.totalPrice.toStringAsFixed(2)}'),
+                Text('${I18n.t('Status')}: ${order.status}'),
+                Text('${I18n.t('Payment')}: ${order.paymentMethod}'),
+                Text('${I18n.t('Created')}: ${order.createdAt}'),
+                Text('${I18n.t('Order')} #${order.invoiceNumber}'),
               ],
             ),
             trailing: Row(
@@ -506,7 +517,7 @@ class _OrderScreenState extends State<OrderScreen> {
                       onPressed: () async {
                         await _acceptOrder(order.id);
                       },
-                      child: Text('Accept'),
+                      child: Text(I18n.t('Accept')),
                     ),
                   if (order.status != 'declined')
                     TextButton(
@@ -514,7 +525,7 @@ class _OrderScreenState extends State<OrderScreen> {
                         await _declineOrder(order.id);
                       },
                       child: Text(
-                        'Decline',
+                        I18n.t('Decline'),
                         style: TextStyle(color: Colors.red),
                       ),
                     ),

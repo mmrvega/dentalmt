@@ -5,6 +5,7 @@ import 'api_service.dart';
 import 'delivery_screen.dart';
 import 'order.dart';
 import 'dart:developer' as devloper;
+import '../i18n.dart';
 
 class NotificationScreen extends StatefulWidget {
   @override
@@ -164,14 +165,15 @@ class _NotificationScreenState extends State<NotificationScreen> {
             }).toList()
             : notifications;
 
-    return Scaffold(
-      appBar: AppBar(title: Text('Notifications')),
-      body:
-          isLoading
-              ? Center(child: CircularProgressIndicator())
-              : displayedNotifications.isEmpty
-              ? Center(child: Text('No notifications yet.'))
-              : ListView.builder(
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(title: Text(I18n.t('Notifications'))),
+        body: isLoading
+            ? Center(child: CircularProgressIndicator())
+            : displayedNotifications.isEmpty
+                ? Center(child: Text(I18n.t('No_notifications')))
+                : ListView.builder(
                 itemCount: displayedNotifications.length,
                 itemBuilder: (context, idx) {
                   final notif = displayedNotifications[idx];
@@ -262,6 +264,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
                   );
                 },
               ),
+    ),
     );
   }
 }

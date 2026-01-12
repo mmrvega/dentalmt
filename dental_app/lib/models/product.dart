@@ -10,6 +10,7 @@ class Product {
   final String supplierName;
   final String? supplierProfilePicture;
   final int supplier; // <-- Add this field
+  final String? supplierGeolocation;
   final int? quantity;
   final int? totalRemaining;
   final int? totalSold;
@@ -17,6 +18,8 @@ class Product {
   final int? totalExpired;
   final int? totalOutOfStock;
   final int? totalBought;
+  final double? addedAmount;
+  final double? extraPrice;
 
   Product({
     required this.id,
@@ -30,6 +33,7 @@ class Product {
     required this.supplierName,
     this.supplierProfilePicture,
     required this.supplier, // <-- Add this
+    this.supplierGeolocation,
     this.quantity,
     this.totalRemaining,
     this.totalSold,
@@ -37,6 +41,8 @@ class Product {
     this.totalExpired,
     this.totalOutOfStock,
     this.totalBought,
+    this.addedAmount,
+    this.extraPrice,
   });
 
   factory Product.fromJson(Map<String, dynamic> json) {
@@ -52,6 +58,7 @@ class Product {
       supplierName: json['supplier_name'] ?? 'unknown',
       supplierProfilePicture: json['supplier_profile_picture'],
       supplier: json['supplier'], // <-- Add this
+      supplierGeolocation: json['supplier_geolocation'],
       quantity:
           json['quantity'] != null
               ? (int.tryParse(json['quantity'].toString()) ?? null)
@@ -80,6 +87,12 @@ class Product {
           json['total_bought'] != null
               ? (int.tryParse(json['total_bought'].toString()) ?? 0)
               : 0,
+        addedAmount: json['added_amount'] != null
+          ? double.tryParse(json['added_amount'].toString()) ?? 0.0
+          : null,
+        extraPrice: json['extra_price'] != null
+          ? double.tryParse(json['extra_price'].toString()) ?? 0.0
+          : null,
     );
   }
 }

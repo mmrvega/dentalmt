@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'dart:io';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:intl/intl.dart';
 import 'api_service.dart';
 import 'product.dart';
@@ -27,6 +28,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
   String brand = '';
   String price = '';
   String quantity = '';
+  String location = '';
   String? pickupDateTime;
   String? expirationDate;
   String? imagePath;
@@ -172,16 +174,27 @@ class _AddProductScreenState extends State<AddProductScreen> {
           imagePath!.startsWith('http')) {
         // Download the image from the URL and re-upload it
         final response = await http.get(Uri.parse(imagePath!));
-        if (response.statusCode == 200) {
-          final tempDir = Directory.systemTemp;
-          final tempFile = File(
-            '${tempDir.path}/temp_image_${DateTime.now().millisecondsSinceEpoch}.jpg',
-          );
-          await tempFile.writeAsBytes(response.bodyBytes);
-          request.files.add(
-            await http.MultipartFile.fromPath('image', tempFile.path),
-          );
-        }
+          if (response.statusCode == 200) {
+            if (kIsWeb) {
+              // On web we cannot write to a temp file; attach bytes directly
+              request.files.add(
+                http.MultipartFile.fromBytes(
+                  'image',
+                  response.bodyBytes,
+                  filename: 'image_${DateTime.now().millisecondsSinceEpoch}.jpg',
+                ),
+              );
+            } else {
+              final tempDir = Directory.systemTemp;
+              final tempFile = File(
+                '${tempDir.path}/temp_image_${DateTime.now().millisecondsSinceEpoch}.jpg',
+              );
+              await tempFile.writeAsBytes(response.bodyBytes);
+              request.files.add(
+                await http.MultipartFile.fromPath('image', tempFile.path),
+              );
+            }
+          }
       }
       final streamedResponse = await request.send();
       final response = await http.Response.fromStream(streamedResponse);

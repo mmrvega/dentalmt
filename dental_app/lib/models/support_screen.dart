@@ -1,9 +1,10 @@
+import 'package:dental_app/i18n.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'api_service.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-
+import '../i18n.dart';
 class SupportScreen extends StatefulWidget {
   const SupportScreen({super.key});
 
@@ -113,8 +114,8 @@ class _SupportScreenState extends State<SupportScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Contact Support'),
-        backgroundColor: Colors.blueAccent,
+        title: const Text("اتصل بالدعم"),
+        backgroundColor: const Color.fromARGB(255, 141, 183, 255),
         elevation: 0,
       ),
       body: SingleChildScrollView(
@@ -125,7 +126,7 @@ class _SupportScreenState extends State<SupportScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               const Text(
-                'Please fill out the form below to contact our support team.',
+                'الرجاء ملئ الحقل لارسال مشكلتك للدعم الفني.',
                 style: TextStyle(fontSize: 16.0, color: Colors.black54),
                 textAlign: TextAlign.center,
               ),
@@ -133,8 +134,8 @@ class _SupportScreenState extends State<SupportScreen> {
               TextFormField(
                 controller: _subjectController,
                 decoration: InputDecoration(
-                  labelText: 'Subject',
-                  hintText: 'e.g., Issue with login',
+                  labelText: 'الموضوع',
+                  hintText: 'مثال: مشكلة في تسجيل الدخول',
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12.0),
                   ),
@@ -143,7 +144,7 @@ class _SupportScreenState extends State<SupportScreen> {
                 ),
                 validator: (value) {
                   if (value == null || value.isEmpty) {
-                    return 'Please enter a subject.';
+                    return 'الرجاء إدخال موضوع.';
                   }
                   return null;
                 },
@@ -153,8 +154,8 @@ class _SupportScreenState extends State<SupportScreen> {
                 controller: _messageController,
                 maxLines: 6,
                 decoration: InputDecoration(
-                  labelText: 'Message',
-                  hintText: 'Describe your issue in detail...',
+                  labelText: 'الرسالة',
+                  hintText: 'صف مشكلتك بالتفصيل...',
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12.0),
                   ),
@@ -163,7 +164,7 @@ class _SupportScreenState extends State<SupportScreen> {
                 ),
                 validator: (value) {
                   if (value == null || value.isEmpty) {
-                    return 'Please enter your message.';
+                    return 'الرجاء إدخال الرسالة.';
                   }
                   return null;
                 },
@@ -181,7 +182,7 @@ class _SupportScreenState extends State<SupportScreen> {
                       ),
                     ),
                     child: const Text(
-                      'Submit Ticket',
+                      'ارسال التذكرة',
                       style: TextStyle(
                         fontSize: 18.0,
                         fontWeight: FontWeight.bold,
@@ -200,7 +201,7 @@ class _SupportScreenState extends State<SupportScreen> {
                   ),
                 ),
                 child: const Text(
-                  'View My Tickets',
+                  'مراجعة تذاكر الدعم الفني الخاصة بي',
                   style: TextStyle(fontSize: 16.0, color: Colors.white),
                 ),
               ),
@@ -264,12 +265,12 @@ class _SupportTicketsScreenState extends State<SupportTicketsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text('My Support Tickets')),
+      appBar: AppBar(title: Text('تذاكر الدعم الفني الخاصة بي')),
       body:
           isLoading
               ? Center(child: CircularProgressIndicator())
               : tickets.isEmpty
-              ? Center(child: Text('No tickets found.'))
+              ? Center(child: Text('لاتوجد تذكرة.'))
               : ListView.builder(
                 itemCount: tickets.length,
                 itemBuilder: (context, index) {

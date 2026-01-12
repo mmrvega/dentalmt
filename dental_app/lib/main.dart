@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'models/login_screen.dart'; // Import your login screen
+import 'models/home_screen.dart';
 import 'package:flutter/services.dart'; // Add this import
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 void main() {
@@ -40,7 +43,38 @@ class _LauncherState extends State<Launcher> {
   @override
   void initState() {
     super.initState();
+    // Request location permission early so browser shows prompt on load
+    _ensureLocationPermission();
     _checkLaunchAndMaybeUpdate();
+  }
+
+  Future<void> _ensureLocationPermission() async {
+    try {
+      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        // Do not block startup if location services are off; just attempt to request permission.
+      }
+
+      LocationPermission permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+
+      if (permission == LocationPermission.deniedForever) {
+        // Permission permanently denied; can't request. We'll continue without blocking.
+        return;
+      }
+
+      // On web some browsers only show the prompt when getCurrentPosition is called.
+      // Try to get current position to ensure the browser shows the permission dialog.
+      try {
+        await Geolocator.getCurrentPosition(desiredAccuracy: LocationAccuracy.low);
+      } catch (_) {
+        // ignore errors here; we don't want to block app startup
+      }
+    } catch (e) {
+      // Ignore any errors and continue startup
+    }
   }
 
   Future<void> _checkLaunchAndMaybeUpdate() async {
@@ -57,13 +91,26 @@ class _LauncherState extends State<Launcher> {
     } catch (e) {
       // ignore errors silently and proceed to login
     } finally {
-      // After performing the check (or skipping), navigate to LoginScreen
+      // After checks, navigate to HomeScreen if token exists, otherwise LoginScreen
       if (mounted) {
-        // Slight delay so any dialog can be shown smoothly
-        Future.microtask(() {
-          Navigator.of(
-            context,
-          ).pushReplacement(MaterialPageRoute(builder: (_) => LoginScreen()));
+        Future.microtask(() async {
+          try {
+            final prefs = await SharedPreferences.getInstance();
+            final token = prefs.getString('token') ?? '';
+            if (token.isNotEmpty) {
+              Navigator.of(context).pushReplacement(
+                MaterialPageRoute(builder: (_) => HomeScreen()),
+              );
+            } else {
+              Navigator.of(context).pushReplacement(
+                MaterialPageRoute(builder: (_) => LoginScreen()),
+              );
+            }
+          } catch (e) {
+            Navigator.of(context).pushReplacement(
+              MaterialPageRoute(builder: (_) => LoginScreen()),
+            );
+          }
         });
       }
     }
@@ -241,7 +288,32 @@ class _LauncherState extends State<Launcher> {
 
   @override
   Widget build(BuildContext context) {
-    // Simple placeholder while we do checks; will replace with LoginScreen after check
-    return Scaffold(body: Center(child: CircularProgressIndicator()));
+    // Splash / loading screen shown while Launcher performs startup checks
+    return Scaffold(
+      body: Container(
+        width: double.infinity,
+        height: double.infinity,
+        color: Theme.of(context).scaffoldBackgroundColor,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            // Optional: app logo if you have one in assets
+            // Image.asset('assets/logo.png', width: 120, height: 120),
+            const SizedBox(height: 8),
+            Text(
+              'Dental App',
+              style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 20),
+            const CircularProgressIndicator(),
+            const SizedBox(height: 12),
+            Text(
+              kIsWeb ? 'Loading app in browser...' : 'Starting app...',
+              style: TextStyle(fontSize: 14, color: Colors.black54),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

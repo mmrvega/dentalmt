@@ -5,8 +5,7 @@ import 'product.dart'; // Import your Product model
 import 'order.dart'; // Import your Order model
 
 class ApiService {
-  final String baseUrl =
-      'http://ec2-13-48-55-214.eu-north-1.compute.amazonaws.com:8000/api/';
+  final String baseUrl = 'https://v3ga0.ddns.net/api/';
 
   // Fetch token from SharedPreferences
   Future<String> _getToken() async {

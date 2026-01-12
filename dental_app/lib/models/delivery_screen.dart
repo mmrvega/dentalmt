@@ -7,6 +7,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:geolocator/geolocator.dart';
+import '../i18n.dart';
 import 'dart:developer' as developer;
 
 //now you must do the supplier page that when you sumbit from buyer they can see it and accept it
@@ -251,6 +252,16 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     );
   }
 
+  String _formatPrice(dynamic value) {
+    if (value == null) return '0.00';
+    try {
+      final d = double.tryParse(value.toString());
+      return (d ?? 0.0).toStringAsFixed(2);
+    } catch (_) {
+      return value.toString();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     List<dynamic> sortedOrders = List.from(orders);
@@ -288,7 +299,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
         final orderProducts = _getOrderProducts(order);
         final username = order['buyer_name'] ?? 'Unknown';
         return Scaffold(
-          appBar: AppBar(title: Text('Delivery Orders')),
+          appBar: AppBar(title: Text(I18n.t('Delivery_Orders'))),
           body: ListView(
             children: [
               // ...your card UI for this order...
@@ -367,7 +378,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                           ),
                           Spacer(),
                           Text(
-                            'Order #${order['id']}',
+                            '${I18n.t('Order')} #${order['id']}',
                             style: TextStyle(
                               color: Colors.grey[600],
                               fontWeight: FontWeight.w500,
@@ -434,12 +445,28 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                                   Column(
                                     crossAxisAlignment: CrossAxisAlignment.end,
                                     children: [
-                                      Text(
-                                        'IQD ${product['price']}',
-                                        style: TextStyle(
-                                          color: Colors.green[700],
-                                          fontWeight: FontWeight.bold,
-                                        ),
+                                      Column(
+                                        crossAxisAlignment: CrossAxisAlignment.end,
+                                        children: [
+                                          Text(
+                                            '${I18n.t('IQD')} ${product['extra_price'] ?? product['price']}',
+                                            style: TextStyle(
+                                              color: Colors.green[700],
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                          if (product['added_amount'] != null)
+                                            Padding(
+                                              padding: const EdgeInsets.only(top: 2.0),
+                                              child: Text(
+                                                '${I18n.t('Added')}: ${I18n.t('IQD')} ${product['added_amount']}',
+                                                style: TextStyle(
+                                                  color: Colors.grey[700],
+                                                  fontSize: 12,
+                                                ),
+                                              ),
+                                            ),
+                                        ],
                                       ),
                                       Container(
                                         margin: const EdgeInsets.symmetric(
@@ -461,14 +488,14 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Text(
-                                'Total Price:',
+                                '${I18n.t('Total_Price')}:',
                                 style: TextStyle(
                                   fontWeight: FontWeight.bold,
                                   fontSize: 16,
                                 ),
                               ),
                               Text(
-                                'IQD ${order['total_price']}',
+                                '${I18n.t('IQD')} ${order['total_price']}',
                                 style: TextStyle(
                                   color: Colors.blue[900],
                                   fontWeight: FontWeight.bold,
@@ -527,7 +554,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                             SizedBox(height: 10),
                             if (_currentLocation != null)
                               Text(
-                                'Distance: ${_calculateDistance(_currentLocation!, latLng).toStringAsFixed(2)} km',
+                                '${I18n.t('Distance')}: ${_calculateDistance(_currentLocation!, latLng).toStringAsFixed(2)} ${I18n.t('km')}',
                                 style: TextStyle(
                                   fontWeight: FontWeight.bold,
                                   color: Colors.blueGrey,
@@ -536,7 +563,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                             SizedBox(height: 10),
                             ElevatedButton.icon(
                               icon: Icon(Icons.check_circle),
-                              label: Text('Delivered'),
+                              label: Text('${I18n.t('Delivered')}'),
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: Colors.green,
                                 minimumSize: Size(double.infinity, 44),
@@ -564,7 +591,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                             SizedBox(height: 10),
                             ElevatedButton.icon(
                               icon: Icon(Icons.map),
-                              label: Text('Open Map'),
+                              label: Text('${I18n.t('Open_Map')}'),
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: Colors.blue,
                                 minimumSize: Size(double.infinity, 44),
@@ -579,13 +606,21 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                                 final destinationLng = latLng.longitude;
                                 final url =
                                     'https://www.google.com/maps/dir/$originLat,$originLng/$destinationLat,$destinationLng';
-                                await launchUrl(Uri.parse(url));
+                                try {
+                                  final uri = Uri.parse(url);
+                                  await launchUrl(uri, webOnlyWindowName: '_blank');
+                                } catch (e) {
+                                  developer.log('Failed to launch map URL: $e');
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(content: Text('${I18n.t('Could_not_open_maps')}: ${e.toString()}')),
+                                  );
+                                }
                               },
                             ),
                             SizedBox(height: 10),
                             ElevatedButton.icon(
                               icon: Icon(Icons.cancel),
-                              label: Text('Cancel Delivery'),
+                              label: Text('${I18n.t('Cancel_Delivery')}'),
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: Colors.red,
                                 minimumSize: Size(double.infinity, 44),
@@ -628,8 +663,8 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
         );
       } else {
         return Scaffold(
-          appBar: AppBar(title: Text('Delivery Orders')),
-          body: Center(child: Text('No order found for your delivery.')),
+          appBar: AppBar(title: Text('${I18n.t('Delivery_Orders')}')),
+          body: Center(child: Text('${I18n.t('No_order_found')}')),
         );
       }
     }
@@ -638,7 +673,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          'Delivery Orders',
+          '${I18n.t('Delivery_Orders')}',
           style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
         ),
         backgroundColor: Colors.blue,
@@ -648,7 +683,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
           isLoading
               ? Center(child: CircularProgressIndicator())
               : sortedOrders.isEmpty
-              ? Center(child: Text('No available orders.'))
+              ? Center(child: Text('${I18n.t('No_available_orders')}'))
               : ListView.builder(
                 itemCount: sortedOrders.length,
                 itemBuilder: (context, idx) {
@@ -726,7 +761,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                               ),
                               Spacer(),
                               Text(
-                                'Order #${order['id']}',
+                                '${I18n.t('Order')} #${order['id']}',
                                 style: TextStyle(
                                   color: Colors.grey[600],
                                   fontWeight: FontWeight.w500,
@@ -794,20 +829,36 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                                         crossAxisAlignment:
                                             CrossAxisAlignment.end,
                                         children: [
-                                          Text(
-                                            'IQD ${product['price']}',
-                                            style: TextStyle(
-                                              color: Colors.green[700],
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                          ),
-                                          Container(
-                                            margin: const EdgeInsets.symmetric(
-                                              vertical: 2,
-                                            ),
-                                            height: 1,
-                                            width: 80,
-                                            color: Colors.grey[300],
+                                          Column(
+                                            crossAxisAlignment: CrossAxisAlignment.end,
+                                            children: [
+                                              Text(
+                                                '${I18n.t('IQD')} ${_formatPrice(product['extra_price'] ?? product['price'])}',
+                                                style: TextStyle(
+                                                  color: Colors.green[700],
+                                                  fontWeight: FontWeight.bold,
+                                                ),
+                                              ),
+                                              if (product['added_amount'] != null)
+                                                Padding(
+                                                  padding: const EdgeInsets.only(top: 2.0),
+                                                  child: Text(
+                                                    '${I18n.t('Added')}: ${I18n.t('IQD')} ${_formatPrice(product['added_amount'])}',
+                                                    style: TextStyle(
+                                                      color: Colors.grey[700],
+                                                      fontSize: 12,
+                                                    ),
+                                                  ),
+                                                ),
+                                              Container(
+                                                margin: const EdgeInsets.symmetric(
+                                                  vertical: 2,
+                                                ),
+                                                height: 1,
+                                                width: 80,
+                                                color: Colors.grey[300],
+                                              ),
+                                            ],
                                           ),
                                         ],
                                       ),
@@ -822,14 +873,14 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                                     MainAxisAlignment.spaceBetween,
                                 children: [
                                   Text(
-                                    'Total Price:',
+                                    '${I18n.t('Total_Price')}:',
                                     style: TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 16,
                                     ),
                                   ),
                                   Text(
-                                    'IQD ${order['total_price']}',
+                                    '${I18n.t('IQD')} ${order['total_price']}',
                                     style: TextStyle(
                                       color: Colors.blue[900],
                                       fontWeight: FontWeight.bold,
@@ -888,7 +939,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                                 SizedBox(height: 10),
                                 if (_currentLocation != null)
                                   Text(
-                                    'Distance: ${_calculateDistance(_currentLocation!, latLng).toStringAsFixed(2)} km',
+                                    '${I18n.t('Distance')}: ${_calculateDistance(_currentLocation!, latLng).toStringAsFixed(2)} ${I18n.t('km')}',
                                     style: TextStyle(
                                       fontWeight: FontWeight.bold,
                                       color: Colors.blueGrey,
@@ -897,7 +948,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                                 SizedBox(height: 10),
                                 ElevatedButton.icon(
                                   icon: Icon(Icons.delivery_dining),
-                                  label: Text('Deliver'),
+                                  label: Text(I18n.t('Deliver')),
                                   style: ElevatedButton.styleFrom(
                                     backgroundColor: Colors.green,
                                     minimumSize: Size(double.infinity, 44),
@@ -935,8 +986,15 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                                     final destinationLng = latLng.longitude;
                                     final url =
                                         'https://www.google.com/maps/dir/$originLat,$originLng/$destinationLat,$destinationLng';
-
-                                    await launchUrl(Uri.parse(url));
+                                    try {
+                                      final uri = Uri.parse(url);
+                                      await launchUrl(uri, webOnlyWindowName: '_blank');
+                                    } catch (e) {
+                                      developer.log('Failed to launch map URL: $e');
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(content: Text('${I18n.t('Could_not_open_maps')}: ${e.toString()}')),
+                                      );
+                                    }
                                   },
                                 ),
                               ],

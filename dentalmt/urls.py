@@ -20,8 +20,9 @@ from .views import (
 from django.conf import settings
 from django.conf.urls.static import static
 from rest_framework_simplejwt import views as jwt_views
-
+from .views import get_altcha_challenge # Use the function we just defined
 urlpatterns = [
+    path('api/captcha/challenge/', get_altcha_challenge, name='altcha_challenge'),
     path('admin/', admin.site.urls),
     path('api/products/', ProductListCreateView.as_view(), name='product-list-create'),
     path('api/products/<int:pk>/', ProductDetailView.as_view(), name='product-detail'),

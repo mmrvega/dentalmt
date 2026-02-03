@@ -23,6 +23,8 @@ CSRF_TRUSTED_ORIGINS = [
 
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
+ALTCHA_HMAC_KEY = "use-a-long-random-hex-string-here"
+USE_X_FORWARDED_HOST = True
 # Ensure cookies and sessions are only sent over HTTPS
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
@@ -60,7 +62,12 @@ INSTALLED_APPS = [
     'dentalmt',
     'rest_framework_simplejwt',
     'corsheaders',
+    "captcha",
+    'django_altcha',
 ]
+
+INSTALLED_APPS += ["axes"]
+
 CORS_ALLOW_ALL_ORIGINS = True
 MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',
@@ -72,6 +79,19 @@ MIDDLEWARE = [
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
+]
+
+MIDDLEWARE = ["axes.middleware.AxesMiddleware"] + MIDDLEWARE
+
+AXES_FAILURE_LIMIT = 5
+AXES_COOLOFF_TIME = 15  # in minutes
+AXES_LOCK_OUT_AT_FAILURE = True
+# configure AXES to track by IP and username as desired
+
+# Add Axes authentication backend so Axes can correctly intercept authentication attempts.
+AUTHENTICATION_BACKENDS = [
+    "axes.backends.AxesStandaloneBackend",
+    "django.contrib.auth.backends.ModelBackend",
 ]
 
 ROOT_URLCONF = 'dentalmt.urls'
@@ -163,4 +183,13 @@ from datetime import timedelta
 SIMPLE_JWT = {
     'ACCESS_TOKEN_LIFETIME': timedelta(days=2),
     'REFRESH_TOKEN_LIFETIME': timedelta(days=2),
+}
+
+# Use a persistent cache in production (Redis recommended)
+CACHES = {
+    "default": {
+        "BACKEND": "django_redis.cache.RedisCache",
+        "LOCATION": "redis://127.0.0.1:6379/1",
+        "OPTIONS": {"CLIENT_CLASS": "django_redis.client.DefaultClient"},
+    }
 }

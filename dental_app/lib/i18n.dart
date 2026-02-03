@@ -122,6 +122,8 @@ class I18n {
     'Status': 'الحالة',
     'Payment': 'الدفع',
     'Created': 'تاريخ الإنشاء',
+    'login_failed': 'بيانات الدخول غير صحيحة',
+    'logout': 'تسجيل الخروج',
     'Items': 'العناصر',
     'Request_error': 'خطأ في الطلب',
     // Notifications

@@ -39,17 +39,24 @@ class ApiService {
   Future<Map<String, dynamic>> register(
     String username,
     String email,
-    String password,
-  ) async {
+    String password, {
+    String? captchaPayload,
+  }) async {
+    final body = {
+      'username': username,
+      'email': email,
+      'password': password,
+      'password2': password,
+    };
+
+    if (captchaPayload != null) {
+      body['captcha'] = captchaPayload;
+    }
+
     final response = await http.post(
       Uri.parse(baseUrl + 'register/'),
       headers: {'Content-Type': 'application/json'},
-      body: json.encode({
-        'username': username,
-        'email': email,
-        'password': password,
-        'password2': password,
-      }),
+      body: json.encode(body),
     );
 
     if (response.statusCode == 201) {
@@ -126,6 +133,25 @@ class ApiService {
       return users.isNotEmpty ? users[0] : null;
     }
     return null;
+  }
+
+  // --- Captcha / Altcha helpers ---
+  /// Returns the full challenge URL for the captcha service
+  String get captchaChallengeUrl => baseUrl + 'captcha/challenge/';
+
+  /// Verify captcha/altcha payload on the server. Returns true if valid.
+  Future<bool> verifyCaptchaPayload(String payload) async {
+    final response = await http.post(
+      Uri.parse(baseUrl + 'captcha/verify/'),
+      headers: {'Content-Type': 'application/json'},
+      body: json.encode({'payload': payload}),
+    );
+
+    if (response.statusCode == 200) {
+      final data = json.decode(response.body);
+      return data['valid'] == true;
+    }
+    return false;
   }
 
   // Fetch all users from Django users API

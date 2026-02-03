@@ -1,5 +1,7 @@
 from rest_framework import generics
 from rest_framework.decorators import action
+from rest_framework.decorators import api_view
+from rest_framework.response import Response # Also import Response if you use it
 from rest_framework.response import Response
 from rest_framework.permissions import IsAdminUser, DjangoModelPermissions, IsAuthenticated, BasePermission, AllowAny
 from .models import *
@@ -11,6 +13,85 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
+from django.shortcuts import render, redirect
+from django.contrib.auth import authenticate, login
+from django.core.cache import cache
+from django.utils import timezone
+from datetime import timedelta
+from .forms import LoginForm
+from altcha import ChallengeOptions, create_challenge, verify_solution
+import datetime  # Add this!
+from django.http import JsonResponse
+from django.conf import settings
+LOCK_MINUTES = 15
+FAIL_LIMIT = 5
+
+def _client_key(request):
+    ip = request.META.get("REMOTE_ADDR", "unknown")
+    return f"login_fail:{ip}"
+def get_altcha_challenge(request):
+    """
+    This view replaces AltchaChallengeView. 
+    It creates a challenge locally on your Ubuntu server.
+    """
+    options = ChallengeOptions(
+        hmac_key=settings.ALTCHA_HMAC_KEY,
+        max_number=50000, # Complexity: higher = more CPU work for the Flutter app
+        expires=datetime.datetime.now() + datetime.timedelta(minutes=15)
+    )
+    
+    # Generate the challenge object
+    chal = create_challenge(options)
+    
+    # Return as JSON for your Flutter app
+    return JsonResponse(chal.__dict__)
+
+@api_view(['POST'])
+def verify_captcha_view(request):
+    payload = request.data.get('altcha') # String from Flutter widget
+    
+    # The new verify_solution returns a tuple: (is_valid, error_message)
+    is_valid, err = verify_solution(
+        payload=payload,
+        hmac_key=settings.ALTCHA_HMAC_KEY,
+        check_expires=True
+    )
+
+    if not is_valid:
+        return JsonResponse({"error": f"Invalid Captcha: {err}"}, status=400)
+    
+    return JsonResponse({"success": True})
+def login_view(request):
+    key = _client_key(request)
+    data = cache.get(key) or {"count": 0, "first": timezone.now()}
+    count = data["count"]
+
+    show_captcha = count >= FAIL_LIMIT
+
+    if request.method == "POST":
+        form = LoginForm(request.POST, show_captcha=show_captcha)
+        if form.is_valid():
+            user = authenticate(username=form.cleaned_data["username"],
+                                password=form.cleaned_data["password"])
+            if user:
+                login(request, user)
+                cache.delete(key)  # reset on success
+                return redirect("home")
+            else:
+                # increment and (re)set expiry
+                now = timezone.now()
+                if data["count"] == 0:
+                    data = {"count": 1, "first": now}
+                else:
+                    data["count"] += 1
+                cache.set(key, data, LOCK_MINUTES * 60)
+                if data["count"] >= FAIL_LIMIT:
+                    remaining = (data["first"] + timedelta(minutes=LOCK_MINUTES) - now).seconds // 60
+                    form.add_error(None, f"Too many attempts - try again in {remaining} minutes or complete the CAPTCHA.")
+    else:
+        form = LoginForm(show_captcha=show_captcha)
+
+    return render(request, "login.html", {"form": form, "show_captcha": show_captcha})
 
 class IsAdmin(BasePermission):
     def has_permission(self, request, view):

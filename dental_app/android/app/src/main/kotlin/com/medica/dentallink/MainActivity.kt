@@ -1,4 +1,4 @@
-package com.example.dental_app
+package com.medica.dentallink
 
 import io.flutter.embedding.android.FlutterActivity
 

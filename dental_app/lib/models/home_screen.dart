@@ -27,6 +27,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool isCartEmpty = true;
   bool _hasNotifications = false;
   int _cartItemCount = 0;
+ // const button_color = const Color.fromARGB(255, 11, 83, 143);
   final ApiService apiService = ApiService();
 
   @override
@@ -205,7 +206,11 @@ class _HomeScreenState extends State<HomeScreen> {
     String? profilePicUrl = profile?.profilePicture;
 
     return Scaffold(
+      backgroundColor: Colors.white,
       appBar: AppBar(
+        backgroundColor: Colors.white,
+        elevation: 0,
+        centerTitle: true,
         automaticallyImplyLeading: false,
         title: Row(
           children: [
@@ -229,9 +234,9 @@ class _HomeScreenState extends State<HomeScreen> {
             Text(
               usernameText,
               style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w600,
-                color: errorMsg != null ? Colors.red : null,
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+                color: errorMsg != null ? Colors.red : Colors.black87,
               ),
             ),
           ],
@@ -240,7 +245,7 @@ class _HomeScreenState extends State<HomeScreen> {
           Stack(
             children: [
               IconButton(
-                icon: Icon(Icons.notifications),
+                icon: Icon(Icons.notifications, color: const Color.fromARGB(255, 16, 72, 118)),
                 tooltip: 'الإشعارات',
                 onPressed: () {
                   Navigator.push(
@@ -270,7 +275,7 @@ class _HomeScreenState extends State<HomeScreen> {
             Stack(
               children: [
                 IconButton(
-                  icon: Icon(Icons.shopping_cart),
+                  icon: Icon(Icons.shopping_cart, color: const Color.fromARGB(255, 16, 72, 118)),
                   onPressed: () {
                     Navigator.push(
                       context,
@@ -298,18 +303,18 @@ class _HomeScreenState extends State<HomeScreen> {
               ],
             ),
           IconButton(
-            icon: const Icon(Icons.logout),
+            icon: const Icon(Icons.logout, color:  Color.fromARGB(255, 16, 72, 118)),
             onPressed: () => _logout(context),
             tooltip: 'تسجيل خروج',
           ),
         ],
       ),
       body: Padding(
-        padding: const EdgeInsets.all(16.0),
+        padding: const EdgeInsets.all(24.0),
         child: GridView.count(
           crossAxisCount: 2,
-          crossAxisSpacing: 16,
-          mainAxisSpacing: 16,
+          crossAxisSpacing: 20,
+          mainAxisSpacing: 20,
           // Build menu buttons depending on the current user's role.
           children: () {
             final List<Widget> menuItems = [];
@@ -423,19 +428,40 @@ class _HomeScreenState extends State<HomeScreen> {
     IconData icon,
     VoidCallback onPressed,
   ) {
-    return ElevatedButton(
-      onPressed: onPressed,
-      style: ElevatedButton.styleFrom(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        padding: EdgeInsets.all(16),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(icon, size: 48),
-          SizedBox(height: 10),
-          Text(title, textAlign: TextAlign.center),
+    return Container(
+      decoration: BoxDecoration(
+        boxShadow: [
+          BoxShadow(
+            color: Colors.blue.withOpacity(0.2),
+            spreadRadius: 2,
+            blurRadius: 10,
+            offset: Offset(0, 4), // changes position of shadow
+          ),
         ],
+      ),
+      child: ElevatedButton(
+        onPressed: onPressed,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: const Color.fromARGB(255, 16, 72, 118),
+          foregroundColor: Colors.white,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          padding: EdgeInsets.all(24),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 50),
+            SizedBox(height: 16),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+          ],
+        ),
       ),
     );
   }

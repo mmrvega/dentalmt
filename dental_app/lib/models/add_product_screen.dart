@@ -176,10 +176,10 @@ class _AddProductScreenState extends State<AddProductScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          I18n.t('Add_Product'),
+          I18n.t('add_product'),
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
-        backgroundColor: Theme.of(context).primaryColor,
+        backgroundColor: Color.fromARGB(255, 16, 72, 118),
         elevation: 4,
       ),
       body: Center(
@@ -290,7 +290,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                     trailing: IconButton(
                       icon: Icon(
                         Icons.calendar_today,
-                        color: Theme.of(context).primaryColor,
+                        color: Color.fromARGB(255, 16, 72, 118),
                       ),
                       onPressed: _pickExpirationDate,
                     ),
@@ -310,7 +310,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                     trailing: IconButton(
                       icon: Icon(
                         Icons.image,
-                        color: Theme.of(context).primaryColor,
+                        color: Color.fromARGB(255, 16, 72, 118),
                       ),
                       onPressed: _pickImage,
                     ),
@@ -318,7 +318,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                   SizedBox(height: 24),
                   ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: Theme.of(context).primaryColor,
+                      backgroundColor: Color.fromARGB(255, 16, 72, 118),
                       padding: const EdgeInsets.symmetric(vertical: 16),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
@@ -330,7 +330,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                         isLoading
                             ? CircularProgressIndicator(color: Colors.white)
                             : Text(
-                              I18n.t('Add_product'),
+                              I18n.t('add_product'),
                               style: TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 18,

@@ -1,7 +1,7 @@
 name: dental_app
-description: "A new Flutter project."
+description: "a dentallink app for dental products"
 publish_to: 'none' 
-version: 1.0.0+1
+version: 1.0.1+2
 
 environment:
   sdk: ^3.7.2
@@ -9,6 +9,7 @@ dependencies:
   flutter:
     sdk: flutter
   cupertino_icons: ^1.0.8
+  change_app_package_name: ^1.1.0
   http: ^1.4.0  # For making API calls
   provider: ^6.0.0  # For state management
   shared_preferences: ^2.0.11  # For storing user preferences

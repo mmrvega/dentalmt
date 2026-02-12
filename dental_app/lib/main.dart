@@ -84,10 +84,10 @@ class _LauncherState extends State<Launcher> {
       count += 1;
       await prefs.setInt(_launchCountKey, count);
 
-      // Check every 3 launches
-      if (count % 3 == 0) {
-        await _checkForUpdate();
-      }
+      // Check every 3 launches - DISABLED
+      // if (count % 3 == 0) {
+      //   await _checkForUpdate();
+      // }
     } catch (e) {
       // ignore errors silently and proceed to login
     } finally {

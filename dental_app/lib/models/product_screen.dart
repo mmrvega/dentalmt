@@ -449,7 +449,7 @@ class _ProductScreenState extends State<ProductScreen> {
                   const SizedBox(height: 24),
                   ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: Theme.of(context).primaryColor,
+                      backgroundColor: Color.fromARGB(255, 16, 72, 118),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
@@ -537,7 +537,7 @@ class _ProductScreenState extends State<ProductScreen> {
               onPressed: _goToAddProduct,
             ),
         ],
-        backgroundColor: Theme.of(context).primaryColor,
+        backgroundColor: Color.fromARGB(255, 16, 72, 118),
       ),
       body: Stack(
         children: [
